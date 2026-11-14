@@ -3,6 +3,7 @@ package it.tratto.notes.core.data
 import it.tratto.notes.core.database.NotebookWithPageCount
 import it.tratto.notes.core.database.PageEntity
 import it.tratto.notes.core.database.StrokeEntity
+import it.tratto.notes.core.database.TextBoxEntity
 import it.tratto.notes.core.inkcodec.StrokeCodec
 import it.tratto.notes.core.model.HybridClock
 import it.tratto.notes.core.model.Notebook
@@ -12,6 +13,8 @@ import it.tratto.notes.core.model.PageBackground
 import it.tratto.notes.core.model.PageId
 import it.tratto.notes.core.model.Stroke
 import it.tratto.notes.core.model.StrokeId
+import it.tratto.notes.core.model.TextBox
+import it.tratto.notes.core.model.TextBoxId
 import it.tratto.notes.core.model.ToolType
 import java.util.UUID
 
@@ -62,3 +65,24 @@ internal fun Stroke.toEntity(hlc: Long): StrokeEntity {
         updatedAt = hlc,
     )
 }
+
+internal fun TextBoxEntity.toModel() = TextBox(
+    id = TextBoxId(UUID.fromString(id)),
+    pageId = PageId(UUID.fromString(pageId)),
+    x = x,
+    y = y,
+    width = width,
+    text = text,
+    fontSize = fontSize,
+)
+
+internal fun TextBox.toEntity(hlc: Long) = TextBoxEntity(
+    id = id.value.toString(),
+    pageId = pageId.value.toString(),
+    x = x,
+    y = y,
+    width = width,
+    text = text,
+    fontSize = fontSize,
+    updatedAt = hlc,
+)

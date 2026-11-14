@@ -9,7 +9,9 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -35,6 +37,7 @@ fun EditorScreen(
     var visiblePage by remember { mutableIntStateOf(0) }
     val pageCount = state.document.pages.size
     var openPanel by rememberSaveable { mutableStateOf<ToolbarPanel?>(null) }
+    val anchors = remember { mutableStateMapOf<ToolbarPanel, Float>() }
     val pageActions = remember(viewModel) {
         object : PageActions {
             override fun setBackground(background: PageBackground) = viewModel.setBackground(visiblePage, background)
@@ -80,15 +83,17 @@ fun EditorScreen(
                             openPanel = null
                             viewModel.setToolbarCollapsed(true)
                         },
+                        onAnchor = { panel, y -> anchors[panel] = y },
                     )
                     openPanel?.let { panel ->
+                        val top = with(LocalDensity.current) { (anchors[panel] ?: 0f).toDp() }
                         ToolPanel(
                             panel = panel,
                             tools = state.tools,
                             onSelectColor = viewModel::selectColor,
                             onSelectSize = viewModel::selectSize,
                             onSelectEraserMode = viewModel::selectEraserMode,
-                            modifier = Modifier.padding(start = 8.dp),
+                            modifier = Modifier.padding(start = 8.dp, top = top),
                         )
                     }
                 }

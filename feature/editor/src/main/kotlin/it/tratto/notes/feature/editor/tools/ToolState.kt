@@ -35,7 +35,7 @@ data class ToolState(
     companion object {
         private fun defaultSetting(type: ToolType) = when (type) {
             ToolType.HIGHLIGHTER -> ToolSetting(InkPalette.highlighters.first().argb, sizeIndex = 2)
-            else -> ToolSetting(InkPalette.inks.first().argb, sizeIndex = 1)
+            else -> ToolSetting(InkPalette.inks.first().argb, sizeIndex = 0)
         }
     }
 }

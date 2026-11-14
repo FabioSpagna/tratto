@@ -37,7 +37,7 @@ class RepositoryRoundTripTest {
         scope = CoroutineScope(SupervisorJob())
         val clock = HybridClock()
         notebooks = OfflineNotebookRepository(db.notebookDao(), db.pageDao(), db.changeLogDao(), db.transactionDao(), clock)
-        content = OfflineNotebookContentRepository(db.pageDao(), db.strokeDao(), db.changeLogDao(), db.transactionDao(), clock, scope)
+        content = OfflineNotebookContentRepository(db.pageDao(), db.strokeDao(), db.textBoxDao(), db.changeLogDao(), db.transactionDao(), clock, scope)
     }
 
     @After

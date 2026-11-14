@@ -77,6 +77,53 @@ data class ChangeLogEntity(
 @Entity(tableName = "meta")
 data class MetaEntity(@PrimaryKey val key: String, val value: String)
 
+@Entity(
+    tableName = "text_boxes",
+    foreignKeys = [ForeignKey(PageEntity::class, ["id"], ["page_id"], onDelete = ForeignKey.CASCADE)],
+    indices = [Index("page_id")],
+)
+data class TextBoxEntity(
+    @PrimaryKey val id: String,
+    @ColumnInfo(name = "page_id") val pageId: String,
+    val x: Float,
+    val y: Float,
+    val width: Float,
+    val text: String,
+    @ColumnInfo(name = "font_size") val fontSize: Float,
+    @ColumnInfo(name = "updated_at") val updatedAt: Long,
+    @ColumnInfo(name = "deleted_at") val deletedAt: Long? = null,
+)
+
+/** Recognized text per handwritten line (derived data: rebuilt by the indexer, never synced). */
+@Entity(
+    tableName = "recognized_segments",
+    foreignKeys = [ForeignKey(PageEntity::class, ["id"], ["page_id"], onDelete = ForeignKey.CASCADE)],
+    indices = [Index("page_id")],
+)
+data class RecognizedSegmentEntity(
+    @PrimaryKey(autoGenerate = true) val rowid: Long = 0,
+    @ColumnInfo(name = "page_id") val pageId: String,
+    @ColumnInfo(name = "min_x") val minX: Float,
+    @ColumnInfo(name = "min_y") val minY: Float,
+    @ColumnInfo(name = "max_x") val maxX: Float,
+    @ColumnInfo(name = "max_y") val maxY: Float,
+    val text: String,
+    val language: String,
+)
+
+/** Full-text index over recognized segments (search, phase 4). */
+@androidx.room.Fts4(contentEntity = RecognizedSegmentEntity::class)
+@Entity(tableName = "segments_fts")
+data class SegmentFtsEntity(val text: String)
+
+/** Which pages have been indexed, and for which content version (hash of their stroke ids). */
+@Entity(tableName = "page_index_state")
+data class PageIndexStateEntity(
+    @PrimaryKey @ColumnInfo(name = "page_id") val pageId: String,
+    @ColumnInfo(name = "content_hash") val contentHash: Int,
+    val language: String,
+)
+
 /** A notebook row with the number of pages not in the trash. */
 data class NotebookWithPageCount(
     @androidx.room.Embedded val notebook: NotebookEntity,

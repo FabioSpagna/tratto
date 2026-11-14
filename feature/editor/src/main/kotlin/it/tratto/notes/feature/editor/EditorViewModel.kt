@@ -8,6 +8,7 @@ import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
 import it.tratto.notes.core.data.NotebookContentRepository
 import it.tratto.notes.core.data.NotebookRepository
+import it.tratto.notes.core.data.PenPreferences
 import it.tratto.notes.core.inkcodec.EraserCircle
 import it.tratto.notes.core.model.NotebookId
 import it.tratto.notes.core.model.Page
@@ -23,6 +24,8 @@ import it.tratto.notes.feature.editor.document.EraserMode
 import it.tratto.notes.feature.editor.document.UndoHistory
 import it.tratto.notes.feature.editor.tools.EditorTool
 import it.tratto.notes.feature.editor.tools.ToolState
+import it.tratto.notes.feature.editor.tools.restoredFrom
+import it.tratto.notes.feature.editor.tools.toPenSetup
 import java.util.UUID
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -51,6 +54,7 @@ class EditorViewModel @AssistedInject constructor(
     @Assisted notebookKey: String,
     private val content: NotebookContentRepository,
     notebooks: NotebookRepository,
+    private val penPreferences: PenPreferences,
 ) : ViewModel() {
     private val notebookId = NotebookId(UUID.fromString(notebookKey))
     private val clock: () -> Long = System::currentTimeMillis
@@ -67,6 +71,9 @@ class EditorViewModel @AssistedInject constructor(
         viewModelScope.launch {
             val loaded = content.load(notebookId)
             _state.update { it.copy(document = EditorDocument(loaded.pages, loaded.strokes), loading = false) }
+        }
+        viewModelScope.launch {
+            penPreferences.load()?.let { setup -> _state.update { it.copy(tools = it.tools.restoredFrom(setup)) } }
         }
         viewModelScope.launch {
             notebooks.observeTitle(notebookId).collect { title -> _state.update { it.copy(title = title.orEmpty()) } }
@@ -106,20 +113,19 @@ class EditorViewModel @AssistedInject constructor(
 
     fun redo() = replay(history::redo)
 
-    fun selectTool(tool: EditorTool) = _state.update { it.copy(tools = it.tools.select(tool)) }
+    fun selectTool(tool: EditorTool) = updateTools { it.select(tool) }
 
     /** Pen "switch tool" gesture: eraser ↔ last drawing tool. */
-    fun toggleEraser() = _state.update { state ->
-        val tools = state.tools
+    fun toggleEraser() = updateTools { tools ->
         val next = if (tools.tool == EditorTool.Eraser) EditorTool.Draw(tools.drawType) else EditorTool.Eraser
-        state.copy(tools = tools.select(next))
+        tools.select(next)
     }
 
-    fun selectColor(type: ToolType, argb: Int) = _state.update { it.copy(tools = it.tools.withColor(type, argb)) }
+    fun selectColor(type: ToolType, argb: Int) = updateTools { it.withColor(type, argb) }
 
-    fun selectSize(type: ToolType, index: Int) = _state.update { it.copy(tools = it.tools.withSizeIndex(type, index)) }
+    fun selectSize(type: ToolType, index: Int) = updateTools { it.withSizeIndex(type, index) }
 
-    fun selectEraserMode(mode: EraserMode) = _state.update { it.copy(tools = it.tools.copy(eraserMode = mode)) }
+    fun selectEraserMode(mode: EraserMode) = updateTools { it.copy(eraserMode = mode) }
 
     fun setToolbarCollapsed(collapsed: Boolean) = _state.update { it.copy(toolbarCollapsed = collapsed) }
 
@@ -155,6 +161,13 @@ class EditorViewModel @AssistedInject constructor(
         pages.add(target, page)
         _state.update { it.copy(document = it.document.copy(pages = pages)) }
         content.movePage(page.id, pages.getOrNull(target - 1)?.id, pages.getOrNull(target + 1)?.id)
+    }
+
+    /** Changes the pen setup and remembers it for the next time the editor opens. */
+    private fun updateTools(transform: (ToolState) -> ToolState) {
+        _state.update { it.copy(tools = transform(it.tools)) }
+        val setup = _state.value.tools.toPenSetup()
+        viewModelScope.launch { penPreferences.save(setup) }
     }
 
     private fun replay(next: (PageId) -> Edit?) {

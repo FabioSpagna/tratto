@@ -62,7 +62,28 @@ class EditorViewModelTest {
         val tools = vm.state.value.tools
         assertEquals(0xFFC2362F.toInt(), tools.settingOf(ToolType.MARKER).colorArgb)
         assertEquals(4, tools.settingOf(ToolType.MARKER).sizeIndex)
-        assertEquals(1, tools.settingOf(ToolType.FINELINER).sizeIndex)
+        assertEquals(0, tools.settingOf(ToolType.FINELINER).sizeIndex)
+    }
+
+    @Test
+    fun penSetup_isRestoredInTheNextEditor() {
+        val pen = FakePenPreferences()
+        val first = newViewModel(pen = pen)
+        first.selectTool(EditorTool.Draw(ToolType.MARKER))
+        first.selectColor(ToolType.MARKER, 0xFF2E7D4F.toInt())
+        first.selectSize(ToolType.MARKER, 3)
+
+        val tools = newViewModel(pen = pen).state.value.tools
+        assertEquals(EditorTool.Draw(ToolType.MARKER), tools.tool)
+        assertEquals(0xFF2E7D4F.toInt(), tools.settingOf(ToolType.MARKER).colorArgb)
+        assertEquals(3, tools.settingOf(ToolType.MARKER).sizeIndex)
+    }
+
+    @Test
+    fun defaultPen_isThinBallpoint() {
+        val tools = vm.state.value.tools
+        assertEquals(EditorTool.Draw(ToolType.BALLPOINT), tools.tool)
+        assertEquals(0, tools.settingOf(ToolType.BALLPOINT).sizeIndex)
     }
 
     @Test

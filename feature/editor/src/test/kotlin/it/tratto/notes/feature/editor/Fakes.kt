@@ -3,11 +3,15 @@ package it.tratto.notes.feature.editor
 import it.tratto.notes.core.data.NotebookContent
 import it.tratto.notes.core.data.NotebookContentRepository
 import it.tratto.notes.core.data.NotebookRepository
+import it.tratto.notes.core.data.PenPreferences
+import it.tratto.notes.core.data.PenSetup
 import it.tratto.notes.core.model.Notebook
 import it.tratto.notes.core.model.NotebookId
 import it.tratto.notes.core.model.Page
 import it.tratto.notes.core.model.PageId
 import it.tratto.notes.core.model.Stroke
+import it.tratto.notes.core.model.TextBox
+import it.tratto.notes.core.model.TextBoxId
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -37,6 +41,8 @@ class FakeContentRepository(pageCount: Int = 2) : NotebookContentRepository {
     override fun deletePage(pageId: PageId) = Unit
     override fun restorePage(pageId: PageId) = Unit
     override fun movePage(pageId: PageId, previous: PageId?, next: PageId?) = Unit
+    override fun saveTextBox(textBox: TextBox) = Unit
+    override fun deleteTextBox(id: TextBoxId) = Unit
     override suspend fun flush() = Unit
 }
 
@@ -54,7 +60,12 @@ class FakeNotebookRepository : NotebookRepository {
     override suspend fun emptyTrash() = Unit
 }
 
+class FakePenPreferences(var stored: PenSetup? = null) : PenPreferences {
+    override suspend fun load() = stored
+    override suspend fun save(setup: PenSetup) { stored = setup }
+}
+
 const val INITIAL_PAGES = 2
 
-fun newViewModel(content: FakeContentRepository = FakeContentRepository(INITIAL_PAGES)) =
-    EditorViewModel(UUID.randomUUID().toString(), content, FakeNotebookRepository())
+fun newViewModel(content: FakeContentRepository = FakeContentRepository(INITIAL_PAGES), pen: FakePenPreferences = FakePenPreferences()) =
+    EditorViewModel(UUID.randomUUID().toString(), content, FakeNotebookRepository(), pen)

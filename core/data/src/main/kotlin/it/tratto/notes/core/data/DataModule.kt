@@ -26,6 +26,12 @@ internal abstract class DataModule {
     @Binds
     abstract fun content(impl: OfflineNotebookContentRepository): NotebookContentRepository
 
+    @Binds
+    abstract fun index(impl: OfflineRecognitionIndexRepository): RecognitionIndexRepository
+
+    @Binds
+    abstract fun pen(impl: SharedPenPreferences): PenPreferences
+
     companion object {
         @Provides
         @Singleton

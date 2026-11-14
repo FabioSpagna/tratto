@@ -6,6 +6,8 @@ import it.tratto.notes.core.model.Page
 import it.tratto.notes.core.model.PageBackground
 import it.tratto.notes.core.model.PageId
 import it.tratto.notes.core.model.Stroke
+import it.tratto.notes.core.model.TextBox
+import it.tratto.notes.core.model.TextBoxId
 import kotlinx.coroutines.flow.Flow
 
 /** Notebook library: list, create, rename, recolor, reorder, trash. */
@@ -28,7 +30,7 @@ interface NotebookRepository {
 }
 
 /** Pages and strokes of one notebook, as loaded by the editor. */
-data class NotebookContent(val pages: List<Page>, val strokes: Map<PageId, List<Stroke>>)
+data class NotebookContent(val pages: List<Page>, val strokes: Map<PageId, List<Stroke>>, val textBoxes: Map<PageId, List<TextBox>> = emptyMap())
 
 /**
  * Editor persistence. Writes are queued and applied in order on an application-wide scope, so they complete even
@@ -43,6 +45,8 @@ interface NotebookContentRepository {
     fun setBackground(page: Page)
     fun deletePage(pageId: PageId)
     fun restorePage(pageId: PageId)
+    fun saveTextBox(textBox: TextBox)
+    fun deleteTextBox(id: TextBoxId)
 
     /** Moves [pageId] between [previous] and [next] (null = start/end of the notebook). */
     fun movePage(pageId: PageId, previous: PageId?, next: PageId?)

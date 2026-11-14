@@ -12,6 +12,7 @@ dependencies {
     implementation(project(":core:ink-codec"))
     implementation(project(":core:database"))
     api(libs.kotlinx.coroutines.core)
+    implementation(libs.androidx.core.ktx)
 
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.test.ext.junit)
