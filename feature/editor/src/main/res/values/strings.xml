@@ -18,7 +18,6 @@
     <string name="action_back">Back</string>
 
     <!-- Editor -->
-    <string name="editor_test_notebook">Test notebook</string>
     <string name="editor_page_indicator">Page %1$d of %2$d</string>
 
     <!-- Ink colors -->
@@ -35,4 +34,14 @@
     <string name="color_pink">Pink</string>
     <string name="color_light_blue">Light blue</string>
     <string name="color_custom">Custom color</string>
+    <string name="page_menu">Page options</string>
+    <string name="paper_type">Paper</string>
+    <string name="paper_blank">Blank</string>
+    <string name="paper_lined">Lined</string>
+    <string name="paper_grid">Grid</string>
+    <string name="paper_dotted">Dotted</string>
+    <string name="page_add_after">Add page after</string>
+    <string name="page_move_up">Move page up</string>
+    <string name="page_move_down">Move page down</string>
+    <string name="page_delete">Delete page</string>
 </resources>

@@ -1,0 +1,60 @@
+package it.tratto.notes.feature.editor
+
+import it.tratto.notes.core.data.NotebookContent
+import it.tratto.notes.core.data.NotebookContentRepository
+import it.tratto.notes.core.data.NotebookRepository
+import it.tratto.notes.core.model.Notebook
+import it.tratto.notes.core.model.NotebookId
+import it.tratto.notes.core.model.Page
+import it.tratto.notes.core.model.PageId
+import it.tratto.notes.core.model.Stroke
+import java.util.UUID
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
+import org.junit.rules.TestWatcher
+import org.junit.runner.Description
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class MainDispatcherRule : TestWatcher() {
+    override fun starting(description: Description) = Dispatchers.setMain(UnconfinedTestDispatcher())
+    override fun finished(description: Description) = Dispatchers.resetMain()
+}
+
+/** In-memory content store recording what the editor saves. */
+class FakeContentRepository(pageCount: Int = 2) : NotebookContentRepository {
+    val pages = MutableList(pageCount) { Page(PageId.new()) }
+    val saved = mutableListOf<Pair<List<Stroke>, List<Stroke>>>()
+
+    override suspend fun load(id: NotebookId) = NotebookContent(pages.toList(), emptyMap())
+    override fun saveStrokeEdit(pageId: PageId, removed: List<Stroke>, added: List<Stroke>) { saved += removed to added }
+    override fun addPage(notebookId: NotebookId, page: Page, afterPageId: PageId?) { pages += page }
+    override fun setBackground(page: Page) = Unit
+    override fun deletePage(pageId: PageId) = Unit
+    override fun restorePage(pageId: PageId) = Unit
+    override fun movePage(pageId: PageId, previous: PageId?, next: PageId?) = Unit
+    override suspend fun flush() = Unit
+}
+
+class FakeNotebookRepository : NotebookRepository {
+    override fun observeNotebooks(): Flow<List<Notebook>> = flowOf(emptyList())
+    override fun observeTrash(): Flow<List<Notebook>> = flowOf(emptyList())
+    override fun observeTitle(id: NotebookId): Flow<String?> = flowOf("Test")
+    override suspend fun create(title: String, coverArgb: Int) = NotebookId.new()
+    override suspend fun rename(id: NotebookId, title: String) = Unit
+    override suspend fun setCover(id: NotebookId, coverArgb: Int) = Unit
+    override suspend fun move(id: NotebookId, delta: Int) = Unit
+    override suspend fun moveToTrash(id: NotebookId) = Unit
+    override suspend fun restore(id: NotebookId) = Unit
+    override suspend fun deleteForever(id: NotebookId) = Unit
+    override suspend fun emptyTrash() = Unit
+}
+
+const val INITIAL_PAGES = 2
+
+fun newViewModel(content: FakeContentRepository = FakeContentRepository(INITIAL_PAGES)) =
+    EditorViewModel(UUID.randomUUID().toString(), content, FakeNotebookRepository())

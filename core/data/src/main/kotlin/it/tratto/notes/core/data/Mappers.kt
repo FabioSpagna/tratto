@@ -1,0 +1,64 @@
+package it.tratto.notes.core.data
+
+import it.tratto.notes.core.database.NotebookWithPageCount
+import it.tratto.notes.core.database.PageEntity
+import it.tratto.notes.core.database.StrokeEntity
+import it.tratto.notes.core.inkcodec.StrokeCodec
+import it.tratto.notes.core.model.HybridClock
+import it.tratto.notes.core.model.Notebook
+import it.tratto.notes.core.model.NotebookId
+import it.tratto.notes.core.model.Page
+import it.tratto.notes.core.model.PageBackground
+import it.tratto.notes.core.model.PageId
+import it.tratto.notes.core.model.Stroke
+import it.tratto.notes.core.model.StrokeId
+import it.tratto.notes.core.model.ToolType
+import java.util.UUID
+
+internal fun NotebookWithPageCount.toModel() = Notebook(
+    id = NotebookId(UUID.fromString(notebook.id)),
+    title = notebook.title,
+    coverArgb = notebook.coverArgb,
+    createdAtMillis = notebook.createdAt,
+    updatedAtMillis = HybridClock.millisOf(notebook.updatedAt),
+    deletedAtMillis = notebook.deletedAt?.let(HybridClock::millisOf),
+    pageCount = pageCount,
+)
+
+internal fun PageEntity.toModel() = Page(
+    id = PageId(UUID.fromString(id)),
+    background = PageBackground.entries.firstOrNull { it.name == background } ?: PageBackground.BLANK,
+    width = width,
+    height = height,
+)
+
+/** Decodes the samples (CPU work: call off the main thread). */
+internal fun StrokeEntity.toModel() = Stroke(
+    id = StrokeId(UUID.fromString(id)),
+    pageId = PageId(UUID.fromString(pageId)),
+    tool = ToolType.entries.firstOrNull { it.name == tool } ?: ToolType.BALLPOINT,
+    colorArgb = colorArgb,
+    size = size,
+    points = StrokeCodec.decode(points),
+    createdAtMillis = createdAt,
+    z = z,
+)
+
+internal fun Stroke.toEntity(hlc: Long): StrokeEntity {
+    val bounds = points.bounds()
+    return StrokeEntity(
+        id = id.value.toString(),
+        pageId = pageId.value.toString(),
+        tool = tool.name,
+        colorArgb = colorArgb,
+        size = size,
+        z = z,
+        minX = bounds.minX,
+        minY = bounds.minY,
+        maxX = bounds.maxX,
+        maxY = bounds.maxY,
+        points = StrokeCodec.encode(points),
+        createdAt = createdAtMillis,
+        updatedAt = hlc,
+    )
+}

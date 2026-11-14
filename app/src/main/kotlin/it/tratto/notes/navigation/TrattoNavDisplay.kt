@@ -8,16 +8,18 @@ import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import it.tratto.notes.feature.editor.ui.EditorScreen
-import it.tratto.notes.home.HomeScreen
+import it.tratto.notes.feature.library.LibraryScreen
+import it.tratto.notes.feature.library.TrashScreen
 import kotlinx.serialization.Serializable
 
-/** Start destination. Replaced by the notebook library in phase 2. */
 @Serializable
-data object HomeRoute : NavKey
+data object LibraryRoute : NavKey
 
-/** Page editor of the in-memory test notebook (phase 1). */
 @Serializable
-data object EditorRoute : NavKey
+data class EditorRoute(val notebookKey: String) : NavKey
+
+@Serializable
+data object TrashRoute : NavKey
 
 /**
  * App navigation (Navigation 3): the back stack is saveable and survives rotation and process death;
@@ -25,7 +27,7 @@ data object EditorRoute : NavKey
  */
 @Composable
 fun TrattoNavDisplay() {
-    val backStack = rememberNavBackStack(HomeRoute)
+    val backStack = rememberNavBackStack(LibraryRoute)
     NavDisplay(
         backStack = backStack,
         onBack = { backStack.removeLastOrNull() },
@@ -34,8 +36,16 @@ fun TrattoNavDisplay() {
             rememberViewModelStoreNavEntryDecorator(),
         ),
         entryProvider = entryProvider {
-            entry<HomeRoute> { HomeScreen(onOpenNotebook = { backStack.add(EditorRoute) }) }
-            entry<EditorRoute> { EditorScreen(onBack = { backStack.removeLastOrNull() }) }
+            entry<LibraryRoute> {
+                LibraryScreen(
+                    onOpenNotebook = { key -> backStack.add(EditorRoute(key)) },
+                    onOpenTrash = { backStack.add(TrashRoute) },
+                )
+            }
+            entry<EditorRoute> { route ->
+                EditorScreen(notebookKey = route.notebookKey, onBack = { backStack.removeLastOrNull() })
+            }
+            entry<TrashRoute> { TrashScreen(onBack = { backStack.removeLastOrNull() }) }
         },
     )
 }

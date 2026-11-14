@@ -21,11 +21,11 @@ class EditorDocumentTest {
 
     @Test
     fun apply_replacementKeepsZOrderOfRemovedStroke() {
-        val a = line(page, 0f, 50f, 10f)
-        val b = line(page, 0f, 50f, 20f)
-        val c = line(page, 0f, 50f, 30f)
-        val pieceA = line(page, 0f, 20f, 20f)
-        val pieceB = line(page, 30f, 50f, 20f)
+        val a = line(page, 0f, 50f, 10f, z = 1.0)
+        val b = line(page, 0f, 50f, 20f, z = 2.0)
+        val c = line(page, 0f, 50f, 30f, z = 3.0)
+        val pieceA = line(page, 0f, 20f, 20f, z = 2.0)
+        val pieceB = line(page, 30f, 50f, 20f, z = 2.5)
         val start = doc.apply(Edit(page, emptyList(), listOf(a, b, c)))
         val result = start.apply(Edit(page, removed = listOf(b), added = listOf(pieceA, pieceB)))
         assertEquals(listOf(a, pieceA, pieceB, c), result.strokesOf(page))

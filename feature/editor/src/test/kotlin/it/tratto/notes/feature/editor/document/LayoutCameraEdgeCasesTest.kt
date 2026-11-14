@@ -76,7 +76,7 @@ class LayoutCameraEdgeCasesTest {
         val page = doc.pages[0].id
         val original = line(page, 0f, 100f, 10f, size = 0f)
         doc = doc.apply(Edit(page, emptyList(), listOf(original)))
-        val session = EraseSession(page, EraserMode.PARTIAL, doc.strokesOf(page)) { 0L }
+        val session = EraseSession(page, EraserMode.PARTIAL) { 0L }
         session.eraseAt(doc.strokesOf(page), EraserCircle(50f, 10f, 3f))?.let { doc = doc.apply(it) }
         // erase the whole right piece
         session.eraseAt(doc.strokesOf(page), EraserCircle(80f, 10f, 40f))?.let { doc = doc.apply(it) }

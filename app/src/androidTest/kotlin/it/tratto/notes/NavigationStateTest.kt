@@ -18,7 +18,7 @@ class NavigationStateTest {
     val composeRule = createAndroidComposeRule<MainActivity>()
 
     private fun assertHomeShown() {
-        composeRule.waitForText(composeRule.activity.getString(R.string.home_placeholder))
+        composeRule.waitForText(composeRule.activity.getString(it.tratto.notes.feature.library.R.string.library_title))
     }
 
     @Test

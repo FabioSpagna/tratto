@@ -13,7 +13,7 @@ class MainActivitySmokeTest {
     val composeRule = createAndroidComposeRule<MainActivity>()
 
     @Test
-    fun launch_showsHomePlaceholder() {
-        composeRule.waitForText(composeRule.activity.getString(R.string.home_placeholder))
+    fun launch_showsLibrary() {
+        composeRule.waitForText(composeRule.activity.getString(it.tratto.notes.feature.library.R.string.library_title))
     }
 }

@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="library_title">Quaderni</string>
+    <string name="library_empty">Ancora nessun quaderno. Crea il primo.</string>
+    <string name="notebook_new">Nuovo quaderno</string>
+    <string name="notebook_edit">Modifica quaderno</string>
+    <string name="notebook_open">Apri</string>
+    <string name="notebook_options">Opzioni di %1$s</string>
+    <string name="notebook_move_earlier">Sposta prima</string>
+    <string name="notebook_move_later">Sposta dopo</string>
+    <string name="notebook_to_trash">Sposta nel cestino</string>
+    <string name="notebook_name">Nome</string>
+    <string name="notebook_default_title">Quaderno senza titolo</string>
+    <string name="notebook_cover">Copertina</string>
+    <string name="notebook_cover_option">Colore copertina %1$d</string>
+    <plurals name="notebook_pages">
+        <item quantity="one">%1$d pagina</item>
+        <item quantity="many">%1$d pagine</item>
+        <item quantity="other">%1$d pagine</item>
+    </plurals>
+    <string name="trash_title">Cestino</string>
+    <string name="trash_empty">Il cestino è vuoto.</string>
+    <string name="trash_empty_action">Svuota cestino</string>
+    <string name="trash_restore">Ripristina</string>
+    <string name="trash_delete_forever">Elimina per sempre</string>
+    <string name="trash_delete_confirm">Eliminare per sempre questo quaderno? L\'operazione non si può annullare.</string>
+    <string name="trash_empty_confirm">Eliminare per sempre tutti i quaderni nel cestino? L\'operazione non si può annullare.</string>
+    <string name="action_save">Salva</string>
+    <string name="action_cancel">Annulla</string>
+    <string name="action_back">Indietro</string>
+</resources>

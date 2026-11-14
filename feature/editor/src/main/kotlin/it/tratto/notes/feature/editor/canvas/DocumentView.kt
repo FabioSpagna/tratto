@@ -34,6 +34,7 @@ internal class DocumentView(context: Context) : View(context) {
     private val strokeToScreen = Matrix()
     private val paperPaint = Paint()
     private val borderPaint = Paint().apply { style = Paint.Style.STROKE }
+    private val patternPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND }
 
     private var document: EditorDocument? = null
     private var layout = DocumentLayout(emptyList())
@@ -51,6 +52,7 @@ internal class DocumentView(context: Context) : View(context) {
             colors = newColors
             paperPaint.color = newColors.paper
             borderPaint.color = newColors.hairline
+            patternPaint.color = newColors.hairline
         }
         if (newDocument !== document) {
             document = newDocument
@@ -89,7 +91,10 @@ internal class DocumentView(context: Context) : View(context) {
         for (index in visible) {
             val page = doc.pages[index]
             val top = layout.pageTop(index)
-            canvas.withMatrix(worldToScreen) { drawRect(0f, top, page.width, top + page.height, paperPaint) }
+            canvas.withMatrix(worldToScreen) {
+                drawRect(0f, top, page.width, top + page.height, paperPaint)
+                PagePattern.draw(this, page, top, pixelWorld = 1f / s, paint = patternPaint)
+            }
             drawPageBorder(canvas, top, page.width, page.height, s)
             strokeToScreen.set(worldToScreen)
             strokeToScreen.preTranslate(0f, top)

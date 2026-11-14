@@ -18,28 +18,47 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import it.tratto.notes.core.model.PageBackground
 import it.tratto.notes.feature.editor.EditorViewModel
 import it.tratto.notes.feature.editor.tools.EditorTool
 
 /** Full-screen page editor: the page in the centre, a slim collapsible toolbar on the left. */
 @Composable
-fun EditorScreen(onBack: () -> Unit, viewModel: EditorViewModel = hiltViewModel()) {
+fun EditorScreen(
+    notebookKey: String,
+    onBack: () -> Unit,
+    viewModel: EditorViewModel = hiltViewModel<EditorViewModel, EditorViewModel.Factory>(
+        creationCallback = { factory -> factory.create(notebookKey) },
+    ),
+) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     var visiblePage by remember { mutableIntStateOf(0) }
-    var pageCount by remember { mutableIntStateOf(state.document.pages.size) }
+    val pageCount = state.document.pages.size
     var openPanel by rememberSaveable { mutableStateOf<ToolbarPanel?>(null) }
+    val pageActions = remember(viewModel) {
+        object : PageActions {
+            override fun setBackground(background: PageBackground) = viewModel.setBackground(visiblePage, background)
+            override fun addPageAfter() = viewModel.addPageAfter(visiblePage)
+            override fun movePage(delta: Int) = viewModel.movePage(visiblePage, delta)
+            override fun deletePage() = viewModel.deletePage(visiblePage)
+        }
+    }
 
     Box(Modifier.fillMaxSize()) {
         EditorCanvas(
             state = state,
             viewModel = viewModel,
-            onVisiblePageChanged = { index, count ->
-                visiblePage = index
-                pageCount = count
-            },
+            onVisiblePageChanged = { index, _ -> visiblePage = index },
         )
         Column(Modifier.fillMaxSize()) {
-            EditorTopBar(pageNumber = visiblePage + 1, pageCount = pageCount, onBack = onBack)
+            EditorTopBar(
+                title = state.title,
+                pageNumber = (visiblePage + 1).coerceAtMost(pageCount),
+                pageCount = pageCount,
+                currentBackground = state.document.pages.getOrNull(visiblePage)?.background,
+                actions = pageActions,
+                onBack = onBack,
+            )
             Row(Modifier.safeDrawingPadding().padding(8.dp), verticalAlignment = Alignment.Top) {
                 if (state.toolbarCollapsed) {
                     ExpandToolbarButton(onClick = { viewModel.setToolbarCollapsed(false) })
