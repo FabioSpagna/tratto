@@ -102,11 +102,11 @@ never touch the same files; every phase goes through qa-reviewer before the user
 | Phase | Scope | Status |
 |---|---|---|
 | 0 | Environment, skeleton, CLAUDE.md, agents, skills | ✅ done |
-| 1 | Writing canvas | 🟢 done, awaiting user OK (branch `phase/1-canvas`) |
-| 2 | Notebooks and saving | ⬜ |
+| 1 | Writing canvas | ✅ done |
+| 2 | Notebooks and saving | ✅ done |
 | 3 | Handwriting recognition | ⬜ |
 | 4 | Search and export | ⬜ |
-| 5 | Polish (pen buttons, dark theme, language setting, backup, onboarding, icon) | ⬜ |
+| 5 | Polish (pen buttons, paper white/black setting with ink inversion, language setting, backup, onboarding, icon) | ⬜ |
 | 6 | Sync: SAF folder (Drive, OneDrive, Dropbox, Synology Drive) + WebDAV — starts with a provider spike | ⬜ |
 | 7 | Voice notes with local Whisper transcription, search in transcripts | ⬜ |
 

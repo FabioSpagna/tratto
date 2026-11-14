@@ -10,7 +10,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class EditorViewModelTest {
-    private val vm = EditorViewModel()
+    @get:org.junit.Rule
+    val mainDispatcher = MainDispatcherRule()
+
+    private val vm by lazy { newViewModel() }
     private val firstPage get() = vm.state.value.document.pages[0].id
 
     @Test
@@ -32,9 +35,9 @@ class EditorViewModelTest {
     fun writingOnLastPage_appendsANewPage() {
         val pages = vm.state.value.document.pages
         vm.addStroke(line(pages.first().id, 0f, 10f, 10f))
-        assertEquals(EditorViewModel.INITIAL_PAGES, vm.state.value.document.pages.size)
+        assertEquals(INITIAL_PAGES, vm.state.value.document.pages.size)
         vm.addStroke(line(pages.last().id, 0f, 10f, 10f))
-        assertEquals(EditorViewModel.INITIAL_PAGES + 1, vm.state.value.document.pages.size)
+        assertEquals(INITIAL_PAGES + 1, vm.state.value.document.pages.size)
     }
 
     @Test
