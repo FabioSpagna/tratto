@@ -40,6 +40,7 @@ internal fun EditorCanvas(
                 viewModel.camera = camera
             }
             override fun onVisiblePageChanged(index: Int, count: Int) = currentOnVisiblePageChanged(index, count)
+            override fun onPenToolSwitch() = viewModel.toggleEraser()
         }
     }
     val tokens = TrattoTheme.colors

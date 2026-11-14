@@ -13,6 +13,7 @@ dependencies {
     implementation(project(":core:model"))
     implementation(project(":core:ink-codec"))
 
+    implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.ink.authoring)
     implementation(libs.androidx.ink.brush)
     implementation(libs.androidx.ink.strokes)

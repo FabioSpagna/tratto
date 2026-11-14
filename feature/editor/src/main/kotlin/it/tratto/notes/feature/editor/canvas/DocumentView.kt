@@ -5,6 +5,7 @@ import android.graphics.Canvas
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.view.View
+import androidx.core.graphics.withMatrix
 import androidx.ink.rendering.android.canvas.CanvasStrokeRenderer
 import it.tratto.notes.core.model.Stroke
 import it.tratto.notes.core.model.StrokeId
@@ -88,10 +89,7 @@ internal class DocumentView(context: Context) : View(context) {
         for (index in visible) {
             val page = doc.pages[index]
             val top = layout.pageTop(index)
-            canvas.save()
-            canvas.concat(worldToScreen)
-            canvas.drawRect(0f, top, page.width, top + page.height, paperPaint)
-            canvas.restore()
+            canvas.withMatrix(worldToScreen) { drawRect(0f, top, page.width, top + page.height, paperPaint) }
             drawPageBorder(canvas, top, page.width, page.height, s)
             strokeToScreen.set(worldToScreen)
             strokeToScreen.preTranslate(0f, top)
@@ -110,10 +108,8 @@ internal class DocumentView(context: Context) : View(context) {
 
     private fun draw(canvas: Canvas, stroke: Stroke, colors: CanvasColors) {
         val ink = inkCache.getOrPut(stroke.id) { InkAdapter.toInkStroke(stroke, displayColor(stroke, colors)) }
-        canvas.save()
-        canvas.concat(strokeToScreen)
-        renderer.draw(canvas, ink, strokeToScreen)
-        canvas.restore()
+        // CanvasStrokeRenderer expects the canvas already transformed by the same matrix it receives.
+        canvas.withMatrix(strokeToScreen) { renderer.draw(this, ink, strokeToScreen) }
     }
 
     private fun displayColor(stroke: Stroke, colors: CanvasColors) =

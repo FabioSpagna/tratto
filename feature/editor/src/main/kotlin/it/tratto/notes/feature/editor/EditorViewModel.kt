@@ -79,6 +79,13 @@ class EditorViewModel @Inject constructor() : ViewModel() {
 
     fun selectTool(tool: EditorTool) = _state.update { it.copy(tools = it.tools.select(tool)) }
 
+    /** Pen "switch tool" gesture: eraser ↔ last drawing tool. */
+    fun toggleEraser() = _state.update { state ->
+        val tools = state.tools
+        val next = if (tools.tool == EditorTool.Eraser) EditorTool.Draw(tools.drawType) else EditorTool.Eraser
+        state.copy(tools = tools.select(next))
+    }
+
     fun selectColor(type: ToolType, argb: Int) = _state.update { it.copy(tools = it.tools.withColor(type, argb)) }
 
     fun selectSize(type: ToolType, index: Int) = _state.update { it.copy(tools = it.tools.withSizeIndex(type, index)) }

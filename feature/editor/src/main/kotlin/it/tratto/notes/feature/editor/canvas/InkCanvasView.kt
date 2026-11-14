@@ -3,6 +3,7 @@ package it.tratto.notes.feature.editor.canvas
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Matrix
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -29,6 +30,9 @@ interface CanvasListener {
     fun onEraseEnd()
     fun onCameraChanged(camera: Camera)
     fun onVisiblePageChanged(index: Int, count: Int)
+
+    /** The stylus "switch tool" gesture (e.g. double tap on the pen barrel). */
+    fun onPenToolSwitch()
 }
 
 /** What the stylus draws right now. */
@@ -39,7 +43,9 @@ data class PenSettings(val type: ToolType, val colorArgb: Int, val size: Float, 
  * fingers pan, scroll and pinch-zoom. The wet stroke is drawn by [InProgressStrokesView] on the front buffer for
  * low latency; finished strokes are handed to [DocumentView].
  */
-@SuppressLint("ViewConstructor")
+// InlinedApi: FLAG_CANCELED (API 33) and KEYCODE_STYLUS_BUTTON_TAIL (API 34) are plain int constants;
+// on older Android versions the system simply never sends them, so reading them is safe.
+@SuppressLint("ViewConstructor", "InlinedApi")
 class InkCanvasView(context: Context, private val listener: CanvasListener) :
     FrameLayout(context), InProgressStrokesFinishedListener {
 
@@ -73,6 +79,24 @@ class InkCanvasView(context: Context, private val listener: CanvasListener) :
         addView(documentView, LayoutParams(match, match))
         addView(inProgress, LayoutParams(match, match))
         inProgress.addFinishedStrokesListener(this)
+        // Focusable so that stylus key events (pen double tap) reach the canvas.
+        isFocusable = true
+        isFocusableInTouchMode = true
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        requestFocus()
+    }
+
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean =
+        keyCode in PEN_TOOL_SWITCH_KEYS || super.onKeyDown(keyCode, event)
+
+    /** Handled on key up, once per gesture; consuming it keeps the vendor default action from also running. */
+    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
+        if (keyCode !in PEN_TOOL_SWITCH_KEYS) return super.onKeyUp(keyCode, event)
+        listener.onPenToolSwitch()
+        return true
     }
 
     var camera: Camera
@@ -325,5 +349,14 @@ class InkCanvasView(context: Context, private val listener: CanvasListener) :
     private companion object {
         const val NO_POINTER = -1
         const val ERASER_RADIUS_DP = 10f
+
+        /**
+         * Lenovo Tab Pen Pro double tap: Bluetooth key with keyCode 601, observed on TB710FU (Android 16) via
+         * getevent/logcat. Not a public Android constant, so it is listed explicitly; configurable in phase 5.
+         */
+        const val KEYCODE_LENOVO_PEN_DOUBLE_TAP = 601
+
+        /** Standard stylus tail button (API 34+) plus known vendor double-tap keys. */
+        val PEN_TOOL_SWITCH_KEYS = setOf(KeyEvent.KEYCODE_STYLUS_BUTTON_TAIL, KEYCODE_LENOVO_PEN_DOUBLE_TAP)
     }
 }

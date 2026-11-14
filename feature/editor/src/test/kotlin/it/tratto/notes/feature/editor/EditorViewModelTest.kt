@@ -63,6 +63,15 @@ class EditorViewModelTest {
     }
 
     @Test
+    fun toggleEraser_switchesBackToLastDrawTool() {
+        vm.selectTool(EditorTool.Draw(ToolType.MARKER))
+        vm.toggleEraser()
+        assertEquals(EditorTool.Eraser, vm.state.value.tools.tool)
+        vm.toggleEraser()
+        assertEquals(EditorTool.Draw(ToolType.MARKER), vm.state.value.tools.tool)
+    }
+
+    @Test
     fun eraserKeepsLastDrawToolForPanels() {
         vm.selectTool(EditorTool.Draw(ToolType.HIGHLIGHTER))
         vm.selectTool(EditorTool.Eraser)
