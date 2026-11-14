@@ -61,4 +61,9 @@
     <string name="action_cancel">Annulla</string>
     <string name="message_nothing_recognized">Non è stato riconosciuto alcun testo. Prova a selezionare di nuovo la scrittura.</string>
     <string name="auto_convert">Testo automatico</string>
+    <string name="export_page_pdf">Esporta pagina (PDF)</string>
+    <string name="export_notebook_pdf">Esporta quaderno (PDF)</string>
+    <string name="export_text">Esporta testo</string>
+    <string name="message_export_failed">Esportazione non riuscita. Riprova.</string>
+    <string name="text_done">Fine</string>
 </resources>

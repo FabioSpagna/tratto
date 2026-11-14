@@ -3,6 +3,7 @@ package it.tratto.notes.feature.editor.canvas
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Matrix
+import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.ViewConfiguration
@@ -14,6 +15,7 @@ import androidx.ink.authoring.InProgressStrokesView
 import androidx.ink.strokes.StrokeInput
 import androidx.input.motionprediction.MotionEventPredictor
 import it.tratto.notes.core.inkcodec.EraserCircle
+import it.tratto.notes.core.model.Bounds
 import it.tratto.notes.core.model.PageId
 import it.tratto.notes.core.model.Stroke
 import it.tratto.notes.core.model.StrokeId
@@ -40,13 +42,22 @@ interface CanvasListener {
     fun onLasso(pageId: PageId, polygon: FloatArray)
 
     /** A finger tap on a text box. */
-    fun onTextBoxTapped(id: TextBoxId)
+    fun onTextBoxTapped(id: TextBoxId, screen: TextBoxScreen)
+
+    /** The eraser touched a text box. */
+    fun onEraseTextBox(id: TextBoxId)
+
+    /** A finger held still on the paper (selects the handwriting there). Page coordinates. */
+    fun onLongPress(pageId: PageId, x: Float, y: Float)
 
     /** A finger tap on empty paper (clears the selection). */
     fun onEmptyTap()
 }
 
 enum class PenMode { DRAW, ERASE, LASSO }
+
+/** Where a text box is on screen (px) and the current zoom, so it can be edited in place. */
+data class TextBoxScreen(val left: Float, val top: Float, val width: Float, val scale: Float)
 
 /** What the stylus does right now. */
 data class PenSettings(val type: ToolType, val colorArgb: Int, val size: Float, val mode: PenMode)
@@ -89,6 +100,7 @@ class InkCanvasView(context: Context, private val listener: CanvasListener) :
     private var tapDownTime = 0L
     private var tapCandidate = false
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
+    private val longPress = Runnable { onLongPressed() }
 
     // Finger navigation state
     private var lastFocusX = 0f
@@ -128,7 +140,8 @@ class InkCanvasView(context: Context, private val listener: CanvasListener) :
         get() = documentView.camera
         set(value) = applyCamera(value)
 
-    fun render(newDocument: EditorDocument, newPen: PenSettings, newColors: CanvasColors, selection: SelectionBox?) {
+    fun render(newDocument: EditorDocument, newPen: PenSettings, newColors: CanvasColors, selection: SelectionBox?, editing: TextBoxId?) {
+        documentView.editingTextBox = editing
         pen = newPen
         colors = newColors
         documentView.selection = selection
@@ -139,6 +152,16 @@ class InkCanvasView(context: Context, private val listener: CanvasListener) :
         } else {
             documentView.setDocument(newDocument, newColors)
         }
+    }
+
+    /** Scrolls to [pageIndex] and highlights [bounds] (minX, minY, maxX, maxY in page coordinates), e.g. a search hit. */
+    fun focusOn(pageIndex: Int, bounds: List<Float>) {
+        val doc = document ?: return
+        val page = doc.pages.getOrNull(pageIndex) ?: return
+        val layout = documentView.documentLayout()
+        documentView.highlight = SelectionBox(page.id, Bounds(bounds[0], bounds[1], bounds[2], bounds[3]))
+        val visibleHeight = if (height > 0) height / documentView.scale() else 0f
+        applyCamera(documentView.camera.copy(top = layout.pageTop(pageIndex) + bounds[1] - visibleHeight / 3))
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
@@ -169,6 +192,8 @@ class InkCanvasView(context: Context, private val listener: CanvasListener) :
         val index = event.actionIndex
         if (event.isStylus(index) && stylusPointerId == NO_POINTER) {
             lastFingerCount = 0 // the pen takes over any finger navigation
+            tapCandidate = false
+            removeCallbacks(longPress)
             stylusPointerId = event.getPointerId(index)
             requestUnbufferedDispatch(event)
             when {
@@ -181,6 +206,8 @@ class InkCanvasView(context: Context, private val listener: CanvasListener) :
             tapDownX = event.getX(index)
             tapDownY = event.getY(index)
             tapDownTime = event.eventTime
+            removeCallbacks(longPress)
+            if (tapCandidate) postDelayed(longPress, ViewConfiguration.getLongPressTimeout().toLong())
             resetFingerTracking(event)
         }
     }
@@ -198,7 +225,10 @@ class InkCanvasView(context: Context, private val listener: CanvasListener) :
                 addLassoPoint(event.getX(index), event.getY(index))
             }
         } else {
-            if (tapCandidate && hypot(event.x - tapDownX, event.y - tapDownY) > touchSlop) tapCandidate = false
+            if (tapCandidate && (event.pointerCount > 1 || hypot(event.x - tapDownX, event.y - tapDownY) > touchSlop)) {
+                tapCandidate = false
+                removeCallbacks(longPress)
+            }
             navigate(event)
         }
     }
@@ -223,6 +253,7 @@ class InkCanvasView(context: Context, private val listener: CanvasListener) :
             val isTap = tapCandidate && event.actionMasked == MotionEvent.ACTION_UP &&
                 event.eventTime - tapDownTime < TAP_TIMEOUT_MS
             tapCandidate = false
+            removeCallbacks(longPress)
             if (isTap) onTap(event.x, event.y)
             resetFingerTracking(event, excludeIndex = index)
         }
@@ -273,12 +304,39 @@ class InkCanvasView(context: Context, private val listener: CanvasListener) :
         documentView.lasso = null
     }
 
+    private fun onLongPressed() {
+        if (!tapCandidate || stylusPointerId != NO_POINTER) return
+        tapCandidate = false
+        val doc = document ?: return
+        val world = toWorld(tapDownX, tapDownY)
+        val layout = documentView.documentLayout()
+        val pageIndex = layout.pageIndexAt(world[1])
+        val page = doc.pages.getOrNull(pageIndex) ?: return
+        performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+        listener.onLongPress(page.id, world[0], world[1] - layout.pageTop(pageIndex))
+    }
+
     private fun onTap(x: Float, y: Float) {
+        val doc = document ?: return
         val world = toWorld(x, y)
         val layout = documentView.documentLayout()
         val pageIndex = layout.pageIndexAt(world[1])
         val box = if (pageIndex >= 0) documentView.textBoxAt(pageIndex, world[0], world[1] - layout.pageTop(pageIndex)) else null
-        if (box != null) listener.onTextBoxTapped(box) else listener.onEmptyTap()
+        documentView.highlight = null
+        if (box == null) {
+            listener.onEmptyTap()
+            return
+        }
+        val s = documentView.scale()
+        val tb = doc.textBoxesOf(doc.pages[pageIndex].id).first { it.id == box }
+        val pageTop = layout.pageTop(pageIndex)
+        val screen = TextBoxScreen(
+            left = (tb.x - documentView.camera.left) * s,
+            top = (pageTop + tb.y - documentView.camera.top) * s,
+            width = tb.width * s,
+            scale = s,
+        )
+        listener.onTextBoxTapped(box, screen)
     }
 
     /** Erases along the segment from the last eraser position, so fast movements leave no gaps. */
@@ -297,6 +355,7 @@ class InkCanvasView(context: Context, private val listener: CanvasListener) :
         val world = toWorld(x, y)
         val pageTop = documentView.documentLayout().pageTop(erasePage)
         listener.onErase(EraserCircle(world[0], world[1] - pageTop, eraserRadiusPx / documentView.scale()))
+        documentView.textBoxAt(erasePage, world[0], world[1] - pageTop)?.let(listener::onEraseTextBox)
     }
 
     /** One- or two-finger navigation: pan with the focus point, pinch to zoom around it. */

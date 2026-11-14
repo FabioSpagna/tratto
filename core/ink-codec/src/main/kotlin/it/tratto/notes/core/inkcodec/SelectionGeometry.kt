@@ -53,6 +53,44 @@ object SelectionGeometry {
         return lines.indices.sortedBy { lineBounds[it].minY }.map { i -> lines[i].sortedBy { it.points.bounds().minX } }
     }
 
+    /**
+     * A strike-through gesture: an almost straight, almost horizontal line, long enough to be deliberate.
+     * Returns its horizontal extent and height (minX, maxX, y) or null.
+     */
+    fun strikeLine(points: it.tratto.notes.core.model.StrokePoints): Triple<Float, Float, Float>? {
+        if (points.size < 2) return null
+        val dx = points.xs.last() - points.xs.first()
+        val dy = points.ys.last() - points.ys.first()
+        val chord = kotlin.math.hypot(dx, dy)
+        if (chord < MIN_STRIKE_LENGTH) return null
+        var path = 0f
+        for (i in 1 until points.size) path += kotlin.math.hypot(points.xs[i] - points.xs[i - 1], points.ys[i] - points.ys[i - 1])
+        val straight = chord / path >= MIN_STRAIGHTNESS
+        val horizontal = kotlin.math.abs(dy) <= kotlin.math.abs(dx) * MAX_SLOPE
+        if (!straight || !horizontal) return null
+        val b = points.bounds()
+        return Triple(b.minX, b.maxX, (b.minY + b.maxY) / 2)
+    }
+
+    /**
+     * True when the strike line crosses [target] through its middle band (not under it, so underlines survive)
+     * and covers most of its width.
+     */
+    fun strikes(line: Triple<Float, Float, Float>, target: Bounds): Boolean {
+        val (minX, maxX, y) = line
+        val height = target.maxY - target.minY
+        val inMiddle = y >= target.minY + height * BAND && y <= target.maxY - height * BAND
+        val width = (target.maxX - target.minX).coerceAtLeast(1f)
+        val covered = (minOf(maxX, target.maxX) - maxOf(minX, target.minX)) / width
+        return inMiddle && covered >= MIN_COVERAGE
+    }
+
+    private const val MIN_STRIKE_LENGTH = 40f
+    private const val MIN_STRAIGHTNESS = 0.92f
+    private const val MAX_SLOPE = 0.2f
+    private const val BAND = 0.2f
+    private const val MIN_COVERAGE = 0.6f
+
     fun boundsOf(strokes: List<Stroke>): Bounds {
         val all = strokes.map { it.points.bounds() }
         return Bounds(all.minOf { it.minX }, all.minOf { it.minY }, all.maxOf { it.maxX }, all.maxOf { it.maxY })

@@ -32,6 +32,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import it.tratto.notes.core.designsystem.theme.TrattoTheme
 import it.tratto.notes.core.model.PageBackground
+import it.tratto.notes.feature.editor.ExportKind
 import it.tratto.notes.feature.editor.R
 import it.tratto.notes.core.designsystem.R as DesignR
 
@@ -41,6 +42,7 @@ internal interface PageActions {
     fun addPageAfter()
     fun movePage(delta: Int)
     fun deletePage()
+    fun export(kind: ExportKind)
 }
 
 private val backgroundLabels = listOf(
@@ -130,6 +132,10 @@ internal fun EditorTopBar(
                 MenuAction(R.string.page_move_up) { actions.movePage(-1); menuOpen = false }
                 MenuAction(R.string.page_move_down) { actions.movePage(+1); menuOpen = false }
                 MenuAction(R.string.page_delete, enabled = pageCount > 1) { actions.deletePage(); menuOpen = false }
+                HorizontalDivider(color = colors.hairline)
+                MenuAction(R.string.export_page_pdf) { actions.export(ExportKind.PAGE_PDF); menuOpen = false }
+                MenuAction(R.string.export_notebook_pdf) { actions.export(ExportKind.NOTEBOOK_PDF); menuOpen = false }
+                MenuAction(R.string.export_text) { actions.export(ExportKind.TEXT); menuOpen = false }
             }
         }
     }

@@ -105,12 +105,12 @@ never touch the same files; every phase goes through qa-reviewer before the user
 | 1 | Writing canvas | ✅ done |
 | 2 | Notebooks and saving | ✅ done |
 | 3 | Handwriting recognition (lasso convert, auto-convert mode, system spell checker, text boxes, indexing) | ✅ done |
-| 4 | Search and export | ⬜ |
+| 4 | Search and export (FTS + typed text, highlight, vector PDF, text, share) | ✅ done |
 | 5 | Polish (pen buttons, paper white/black setting with ink inversion, language setting, backup, onboarding, icon) | ⬜ |
 | 6 | Sync: SAF folder (Drive, OneDrive, Dropbox, Synology Drive) + WebDAV — starts with a provider spike | ⬜ |
 | 7 | Voice notes with local Whisper transcription, search in transcripts | ⬜ |
 
-Future (not planned yet): PDF annotation, images, formulas, automatic shapes.
+Next steps and nicer features: **`docs/ROADMAP.md`**. Phase 5 partly done early: sheet white/black, auto-convert, strike-through delete, long-press select, WYSIWYG text editing.
 
 ## Decision log
 | Date | Decision | Why |

@@ -18,6 +18,9 @@ import it.tratto.notes.core.recognition.ModelState
 import it.tratto.notes.core.recognition.TextCorrector
 import it.tratto.notes.core.model.TextBox
 import it.tratto.notes.core.model.TextBoxId
+import android.content.Intent
+import it.tratto.notes.core.export.NotebookExporter
+import java.io.File
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -97,9 +100,17 @@ class FakeSettings(auto: Boolean = false) : AppSettings {
     override fun setPaperTheme(theme: PaperTheme) { paperTheme.value = theme }
     override val autoConvert = MutableStateFlow(auto)
     override fun setAutoConvert(enabled: Boolean) { autoConvert.value = enabled }
+    override val strikeToErase = MutableStateFlow(true)
+    override fun setStrikeToErase(enabled: Boolean) { strikeToErase.value = enabled }
+}
+
+class FakeExporter : NotebookExporter {
+    override suspend fun exportPdf(notebookId: NotebookId, pageIds: List<PageId>?) = File("out.pdf")
+    override suspend fun exportText(notebookId: NotebookId) = File("out.txt")
+    override fun shareIntent(file: File, mimeType: String) = Intent()
 }
 
 const val INITIAL_PAGES = 2
 
 fun newViewModel(content: FakeContentRepository = FakeContentRepository(INITIAL_PAGES), pen: FakePenPreferences = FakePenPreferences(), recognizer: FakeRecognizer = FakeRecognizer(), settings: FakeSettings = FakeSettings()) =
-    EditorViewModel(UUID.randomUUID().toString(), content, FakeNotebookRepository(), pen, recognizer, FakeIndexer(), FakeCorrector(), settings)
+    EditorViewModel(UUID.randomUUID().toString(), content, FakeNotebookRepository(), pen, recognizer, FakeIndexer(), FakeCorrector(), settings, FakeExporter())
