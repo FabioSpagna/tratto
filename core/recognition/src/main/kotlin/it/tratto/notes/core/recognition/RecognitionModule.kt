@@ -13,4 +13,7 @@ internal abstract class RecognitionModule {
 
     @Binds
     abstract fun indexScheduler(impl: PageIndexer): IndexScheduler
+
+    @Binds
+    abstract fun corrector(impl: SystemSpellCorrector): TextCorrector
 }

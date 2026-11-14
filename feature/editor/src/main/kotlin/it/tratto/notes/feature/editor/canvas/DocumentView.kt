@@ -9,6 +9,7 @@ import android.graphics.Path
 import android.text.StaticLayout
 import android.text.TextPaint
 import android.view.View
+import androidx.core.content.res.ResourcesCompat
 import androidx.core.graphics.withMatrix
 import androidx.core.graphics.withTranslation
 import androidx.ink.rendering.android.canvas.CanvasStrokeRenderer
@@ -49,7 +50,10 @@ internal class DocumentView(context: Context) : View(context) {
     private val borderPaint = Paint().apply { style = Paint.Style.STROKE }
     private val patternPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND }
 
-    private val textPaint = TextPaint(Paint.ANTI_ALIAS_FLAG)
+    // Simple sans font (Inter, bundled) for typed text, regardless of the vendor's system font.
+    private val textPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = ResourcesCompat.getFont(context, it.tratto.notes.core.designsystem.R.font.inter_variable)
+    }
     private val textLayouts = HashMap<TextBoxId, Pair<TextBox, StaticLayout>>()
     private val outlinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val lassoPath = Path()

@@ -120,11 +120,7 @@ fun EditorScreen(
     if (state.askModelDownload) {
         ModelDownloadDialog(state.recognitionLanguage, onConfirm = viewModel::confirmModelDownload, onDismiss = viewModel::dismissModelDownload)
     }
-    state.conversion?.let { conversion ->
-        key(conversion) {
-            ConversionDialog(conversion.text, onInsert = viewModel::insertConversion, onDismiss = viewModel::dismissConversion)
-        }
-    }
+    state.message?.let { MessageDialog(it, onDismiss = viewModel::dismissMessage) }
     state.editingTextBox?.let { box ->
         key(box.id) {
             TextBoxDialog(box.text, onSave = viewModel::saveTextBox, onDelete = viewModel::deleteTextBox, onDismiss = viewModel::dismissTextBox)

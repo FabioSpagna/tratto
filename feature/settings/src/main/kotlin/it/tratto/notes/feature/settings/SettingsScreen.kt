@@ -1,0 +1,83 @@
+package it.tratto.notes.feature.settings
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.RadioButtonDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dagger.hilt.android.lifecycle.HiltViewModel
+import it.tratto.notes.core.data.AppSettings
+import it.tratto.notes.core.data.PaperTheme
+import it.tratto.notes.core.designsystem.R as DesignR
+import it.tratto.notes.core.designsystem.theme.TrattoTheme
+import javax.inject.Inject
+
+@HiltViewModel
+class SettingsViewModel @Inject constructor(private val settings: AppSettings) : ViewModel() {
+    val paperTheme = settings.paperTheme
+    fun setPaperTheme(theme: PaperTheme) = settings.setPaperTheme(theme)
+}
+
+private val paperOptions = listOf(
+    PaperTheme.SYSTEM to R.string.settings_paper_system,
+    PaperTheme.LIGHT to R.string.settings_paper_light,
+    PaperTheme.DARK to R.string.settings_paper_dark,
+)
+
+@Composable
+fun SettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = hiltViewModel()) {
+    val paper by viewModel.paperTheme.collectAsStateWithLifecycle()
+    val colors = TrattoTheme.colors
+    Surface(Modifier.fillMaxSize(), color = colors.paper) {
+        Column(Modifier.safeDrawingPadding()) {
+            Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onBack) {
+                    Icon(painterResource(DesignR.drawable.ic_arrow_back), stringResource(R.string.action_back), tint = colors.ink)
+                }
+                Text(stringResource(R.string.settings_title), style = MaterialTheme.typography.headlineSmall)
+            }
+            Column(Modifier.padding(horizontal = 24.dp, vertical = 8.dp).selectableGroup()) {
+                Text(stringResource(R.string.settings_paper), style = MaterialTheme.typography.titleMedium)
+                paperOptions.forEach { (theme, label) ->
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .selectable(selected = paper == theme, role = Role.RadioButton, onClick = { viewModel.setPaperTheme(theme) }),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(
+                            selected = paper == theme,
+                            onClick = null,
+                            colors = RadioButtonDefaults.colors(selectedColor = colors.ink, unselectedColor = colors.inkMuted),
+                        )
+                        Text(stringResource(label), modifier = Modifier.padding(start = 12.dp))
+                    }
+                }
+                Text(stringResource(R.string.settings_paper_hint), style = MaterialTheme.typography.bodySmall, color = colors.inkMuted)
+            }
+        }
+    }
+}

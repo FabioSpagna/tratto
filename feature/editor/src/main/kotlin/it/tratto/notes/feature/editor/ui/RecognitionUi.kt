@@ -10,8 +10,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -31,6 +29,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import it.tratto.notes.core.designsystem.theme.TrattoTheme
 import it.tratto.notes.core.recognition.ModelState
+import it.tratto.notes.feature.editor.EditorMessage
 import it.tratto.notes.feature.editor.R
 import java.util.Locale
 import kotlinx.coroutines.launch
@@ -81,52 +80,26 @@ internal fun ModelDownloadDialog(language: String, onConfirm: () -> Unit, onDism
     )
 }
 
-/** Recognized text: editable, then copied or inserted as a text box. */
 @Composable
-internal fun ConversionDialog(text: String, onInsert: (String, Boolean) -> Unit, onDismiss: () -> Unit) {
+internal fun MessageDialog(message: EditorMessage, onDismiss: () -> Unit) {
     val colors = TrattoTheme.colors
-    val clipboard = LocalClipboard.current
-    val scope = rememberCoroutineScope()
-    var edited by rememberSaveable { mutableStateOf(text) }
-    var replace by rememberSaveable { mutableStateOf(true) }
+    val text = when (message) {
+        EditorMessage.NOTHING_RECOGNIZED -> stringResource(R.string.message_nothing_recognized)
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = colors.paper,
         tonalElevation = 0.dp,
-        title = { Text(stringResource(R.string.conversion_title)) },
-        text = {
-            Column {
-                if (text.isBlank()) Text(stringResource(R.string.conversion_empty), color = colors.inkMuted)
-                OutlinedTextField(value = edited, onValueChange = { edited = it }, modifier = Modifier.fillMaxWidth().heightIn(min = 120.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(
-                        checked = replace,
-                        onCheckedChange = { replace = it },
-                        colors = CheckboxDefaults.colors(checkedColor = colors.ink, checkmarkColor = colors.paper),
-                    )
-                    Text(stringResource(R.string.conversion_replace))
-                }
-            }
-        },
-        confirmButton = {
-            Row {
-                TextButton(onClick = {
-                    scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("Tratto", edited))) }
-                    onDismiss()
-                }) { Text(stringResource(R.string.conversion_copy), color = colors.ink) }
-                TextButton(onClick = { onInsert(edited, replace) }, enabled = edited.isNotBlank()) {
-                    Text(stringResource(R.string.conversion_insert), color = colors.ink)
-                }
-            }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel), color = colors.inkMuted) } },
+        text = { Text(text) },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(android.R.string.ok), color = colors.ink) } },
     )
 }
-
 @Composable
 internal fun TextBoxDialog(initial: String, onSave: (String) -> Unit, onDelete: () -> Unit, onDismiss: () -> Unit) {
     val colors = TrattoTheme.colors
     var text by rememberSaveable { mutableStateOf(initial) }
+    val clipboard = LocalClipboard.current
+    val scope = rememberCoroutineScope()
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = colors.paper,
@@ -136,6 +109,9 @@ internal fun TextBoxDialog(initial: String, onSave: (String) -> Unit, onDelete: 
         confirmButton = {
             Row {
                 TextButton(onClick = onDelete) { Text(stringResource(R.string.textbox_delete), color = colors.danger) }
+                TextButton(onClick = { scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("Tratto", text))) } }) {
+                    Text(stringResource(R.string.conversion_copy), color = colors.ink)
+                }
                 TextButton(onClick = { onSave(text) }, enabled = text.isNotBlank()) { Text(stringResource(R.string.action_save), color = colors.ink) }
             }
         },

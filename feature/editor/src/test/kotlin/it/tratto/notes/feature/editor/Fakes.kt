@@ -13,6 +13,7 @@ import it.tratto.notes.core.model.Stroke
 import it.tratto.notes.core.recognition.HandwritingRecognizer
 import it.tratto.notes.core.recognition.IndexScheduler
 import it.tratto.notes.core.recognition.ModelState
+import it.tratto.notes.core.recognition.TextCorrector
 import it.tratto.notes.core.model.TextBox
 import it.tratto.notes.core.model.TextBoxId
 import java.util.UUID
@@ -78,6 +79,11 @@ class FakeRecognizer(var result: String = "ciao") : HandwritingRecognizer {
     override suspend fun recognize(strokes: List<Stroke>, preContext: String) = result
 }
 
+/** Fixes one known typo, like a spell checker would. */
+class FakeCorrector : TextCorrector {
+    override suspend fun correct(text: String, language: String) = text.replace("teoerma", "teorema")
+}
+
 class FakeIndexer : IndexScheduler {
     val scheduled = mutableListOf<PageId>()
     override fun schedule(pageId: PageId, strokes: List<Stroke>, delayMillis: Long) { scheduled += pageId }
@@ -86,4 +92,4 @@ class FakeIndexer : IndexScheduler {
 const val INITIAL_PAGES = 2
 
 fun newViewModel(content: FakeContentRepository = FakeContentRepository(INITIAL_PAGES), pen: FakePenPreferences = FakePenPreferences(), recognizer: FakeRecognizer = FakeRecognizer()) =
-    EditorViewModel(UUID.randomUUID().toString(), content, FakeNotebookRepository(), pen, recognizer, FakeIndexer())
+    EditorViewModel(UUID.randomUUID().toString(), content, FakeNotebookRepository(), pen, recognizer, FakeIndexer(), FakeCorrector())

@@ -9,9 +9,15 @@ import it.tratto.notes.core.model.TextBox
  * One change to a page: strokes removed and strokes added. Every editing action (pen stroke, eraser gesture,
  * undo, redo) is an [Edit], so undo is just applying the inverse. Stacking order comes from [Stroke.z].
  */
-data class Edit(val pageId: PageId, val removed: List<Stroke>, val added: List<Stroke>) {
-    fun inverse() = Edit(pageId, removed = added, added = removed)
-    val isEmpty: Boolean get() = removed.isEmpty() && added.isEmpty()
+data class Edit(
+    val pageId: PageId,
+    val removed: List<Stroke>,
+    val added: List<Stroke>,
+    val textBoxesAdded: List<TextBox> = emptyList(),
+    val textBoxesRemoved: List<TextBox> = emptyList(),
+) {
+    fun inverse() = Edit(pageId, removed = added, added = removed, textBoxesAdded = textBoxesRemoved, textBoxesRemoved = textBoxesAdded)
+    val isEmpty: Boolean get() = removed.isEmpty() && added.isEmpty() && textBoxesAdded.isEmpty() && textBoxesRemoved.isEmpty()
 }
 
 /** Immutable notebook content shown by the editor: ordered pages and their strokes sorted by z. */
@@ -29,7 +35,10 @@ data class EditorDocument(
         if (edit.isEmpty) return this
         val removedIds = edit.removed.mapTo(HashSet()) { it.id }
         val updated = (strokesOf(edit.pageId).filterNot { it.id in removedIds } + edit.added).sortedBy { it.z }
-        return copy(strokes = strokes + (edit.pageId to updated))
+        var result = copy(strokes = strokes + (edit.pageId to updated))
+        edit.textBoxesRemoved.forEach { result = result.withoutTextBox(it) }
+        edit.textBoxesAdded.forEach { result = result.withTextBox(it) }
+        return result
     }
 
     fun withPageAppended(page: Page = Page(PageId.new())): EditorDocument = copy(pages = pages + page)

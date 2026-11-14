@@ -55,6 +55,7 @@ import java.util.Date
 fun LibraryScreen(
     onOpenNotebook: (notebookKey: String) -> Unit,
     onOpenTrash: () -> Unit,
+    onOpenSettings: () -> Unit,
     viewModel: LibraryViewModel = hiltViewModel(),
 ) {
     val notebooks by viewModel.notebooks.collectAsStateWithLifecycle()
@@ -70,6 +71,9 @@ fun LibraryScreen(
                 }
                 IconButton(onClick = onOpenTrash) {
                     Icon(painterResource(DesignR.drawable.ic_trash), stringResource(R.string.trash_title), tint = colors.ink)
+                }
+                IconButton(onClick = onOpenSettings) {
+                    Icon(painterResource(DesignR.drawable.ic_settings), stringResource(R.string.settings), tint = colors.ink)
                 }
             }
             val list = notebooks

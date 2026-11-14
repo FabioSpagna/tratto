@@ -32,6 +32,9 @@ internal abstract class DataModule {
     @Binds
     abstract fun pen(impl: SharedPenPreferences): PenPreferences
 
+    @Binds
+    abstract fun settings(impl: SharedAppSettings): AppSettings
+
     companion object {
         @Provides
         @Singleton

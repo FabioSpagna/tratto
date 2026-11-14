@@ -18,6 +18,7 @@ import it.tratto.notes.core.model.TextBoxId
 import it.tratto.notes.core.recognition.HandwritingRecognizer
 import it.tratto.notes.core.recognition.IndexScheduler
 import it.tratto.notes.core.recognition.ModelState
+import it.tratto.notes.core.recognition.TextCorrector
 import it.tratto.notes.core.model.NotebookId
 import it.tratto.notes.core.model.Page
 import it.tratto.notes.core.model.PageBackground
@@ -57,15 +58,15 @@ data class EditorUiState(
     /** The user must confirm the language model download (it needs network). */
     val askModelDownload: Boolean = false,
     val recognizing: Boolean = false,
-    val conversion: Conversion? = null,
     val editingTextBox: TextBox? = null,
+    val message: EditorMessage? = null,
 )
+
+/** Short notices shown to the user (localized in the UI). */
+enum class EditorMessage { NOTHING_RECOGNIZED }
 
 /** Strokes selected with the lasso on one page. */
 data class Selection(val pageId: PageId, val strokeIds: Set<StrokeId>, val bounds: Bounds)
-
-/** Recognized text of the selection, shown to the user before copying or inserting it. */
-data class Conversion(val text: String, val selection: Selection)
 
 /**
  * Editor state holder. Every change is applied in memory first (instant feedback) and then queued for storage
@@ -79,6 +80,7 @@ class EditorViewModel @AssistedInject constructor(
     private val penPreferences: PenPreferences,
     private val recognizer: HandwritingRecognizer,
     private val indexer: IndexScheduler,
+    private val corrector: TextCorrector,
 ) : ViewModel() {
     private val notebookId = NotebookId(UUID.fromString(notebookKey))
     private val clock: () -> Long = System::currentTimeMillis
@@ -246,28 +248,24 @@ class EditorViewModel @AssistedInject constructor(
 
     fun dismissModelDownload() = _state.update { it.copy(askModelDownload = false) }
 
-    fun dismissConversion() = _state.update { it.copy(conversion = null) }
-
-    /** Inserts the (possibly edited) text as a text box where the handwriting was; optionally removes the handwriting. */
-    fun insertConversion(text: String, replaceHandwriting: Boolean) {
-        val conversion = _state.value.conversion ?: return
-        val bounds = conversion.selection.bounds
+    /** Replaces the selected handwriting with typed text in one undoable step (undo brings the handwriting back). */
+    private fun replaceWithText(selection: Selection, text: String) {
+        val bounds = selection.bounds
         val box = TextBox(
             id = TextBoxId.new(),
-            pageId = conversion.selection.pageId,
+            pageId = selection.pageId,
             x = bounds.minX,
             y = bounds.minY,
             width = (bounds.maxX - bounds.minX).coerceAtLeast(MIN_TEXT_WIDTH),
-            text = text.trim(),
+            text = text,
+            fontSize = ((bounds.maxY - bounds.minY) / text.lines().size.coerceAtLeast(1) * FONT_TO_LINE)
+                .coerceIn(MIN_FONT, MAX_FONT),
         )
-        _state.update { it.copy(document = it.document.withTextBox(box), conversion = null) }
-        content.saveTextBox(box)
-        if (replaceHandwriting) {
-            _state.update { it.copy(selection = conversion.selection) }
-            deleteSelection()
-        } else {
-            clearSelection()
-        }
+        val removed = _state.value.document.strokesOf(selection.pageId).filter { it.id in selection.strokeIds }
+        val edit = Edit(selection.pageId, removed, emptyList(), textBoxesAdded = listOf(box))
+        history.record(edit)
+        applyAndSave(edit)
+        clearSelection()
     }
 
     // --- Text boxes ---
@@ -296,12 +294,20 @@ class EditorViewModel @AssistedInject constructor(
         viewModelScope.launch {
             val strokes = _state.value.document.strokesOf(selection.pageId).filter { it.id in selection.strokeIds }
             var previous = ""
-            val text = SelectionGeometry.groupIntoLines(strokes).mapNotNull { line ->
+            val raw = SelectionGeometry.groupIntoLines(strokes).mapNotNull { line ->
                 recognizer.recognize(line, preContext = previous)?.also { previous = it }
             }.joinToString("\n")
-            _state.update { it.copy(recognizing = false, conversion = Conversion(text, selection)) }
+            val text = corrector.correct(raw, recognizer.language).trim()
+            _state.update { it.copy(recognizing = false) }
+            if (text.isEmpty()) {
+                _state.update { it.copy(message = EditorMessage.NOTHING_RECOGNIZED) }
+            } else {
+                replaceWithText(selection, text)
+            }
         }
     }
+
+    fun dismissMessage() = _state.update { it.copy(message = null) }
 
     /** Changes the pen setup and remembers it for the next time the editor opens. */
     private fun updateTools(transform: (ToolState) -> ToolState) {
@@ -319,6 +325,8 @@ class EditorViewModel @AssistedInject constructor(
     private fun applyAndSave(edit: Edit) {
         _state.update { it.copy(document = it.document.apply(edit)) }
         content.saveStrokeEdit(edit.pageId, edit.removed, edit.added)
+        edit.textBoxesRemoved.forEach { content.deleteTextBox(it.id) }
+        edit.textBoxesAdded.forEach { content.saveTextBox(it) }
         refreshHistory(edit.pageId)
         indexer.schedule(edit.pageId, _state.value.document.strokesOf(edit.pageId))
     }
@@ -336,6 +344,9 @@ class EditorViewModel @AssistedInject constructor(
     private companion object {
         const val INITIAL_INDEX_DELAY = 10_000L
         const val MIN_TEXT_WIDTH = 240f
+        const val FONT_TO_LINE = 0.6f
+        const val MIN_FONT = 16f
+        const val MAX_FONT = 56f
     }
 
     @AssistedFactory
