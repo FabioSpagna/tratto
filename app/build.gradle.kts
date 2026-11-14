@@ -1,0 +1,42 @@
+plugins {
+    alias(libs.plugins.tratto.android.application)
+    alias(libs.plugins.tratto.android.compose)
+    alias(libs.plugins.tratto.hilt)
+    alias(libs.plugins.kotlin.serialization)
+}
+
+android {
+    namespace = "it.tratto.notes"
+
+    defaultConfig {
+        applicationId = "it.tratto.notes"
+        versionCode = 1
+        versionName = "0.1.0"
+    }
+
+    buildFeatures {
+        buildConfig = true
+    }
+
+    buildTypes {
+        release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
+        }
+    }
+}
+
+dependencies {
+    implementation(project(":core:designsystem"))
+
+    implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.navigation3.runtime)
+    implementation(libs.androidx.navigation3.ui)
+    implementation(libs.kotlinx.serialization.core)
+
+    androidTestImplementation(libs.androidx.test.ext.junit)
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.androidx.compose.ui.test.junit4)
+    debugImplementation(libs.androidx.compose.ui.test.manifest)
+}

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">Tratto</string>
+    <string name="home_placeholder">I tuoi quaderni appariranno qui.</string>
+</resources>

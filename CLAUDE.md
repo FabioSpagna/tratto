@@ -25,7 +25,7 @@ Dependency rule: `feature:* → core:data → core:database / core:model`. Featu
 | `app` | MainActivity, NavHost, `@HiltAndroidApp` | 0 |
 | `build-logic/convention` | Gradle convention plugins | 0 |
 | `core:designsystem` | M3 theme, brand colors, shared components | 0 |
-| `core:model` | Domain models (pure Kotlin) | 0 |
+| `core:model` | Domain models (pure Kotlin) | 1 |
 | `core:ink-codec` | Stroke binary codec, lasso/eraser geometry (pure Kotlin) | 1 |
 | `feature:editor` | Canvas, pen toolbar, undo/redo | 1 |
 | `core:database`, `core:data` | Room, repositories, autosave | 2 |
@@ -94,3 +94,8 @@ never touch the same files; every phase goes through qa-reviewer before the user
 | 2026-11-14 | Modules created per phase | No empty/dead modules |
 | 2026-11-14 | "Digital paper" style (reMarkable-like) with colored ink and pressure tools — see `docs/DESIGN.md` | User choice: one consistent standard; UI monochrome, color reserved for ink |
 | 2026-11-14 | Icon: ink-blue cursive "t" on paper background (replaces blue gradient) | Coherent with the paper style |
+| 2026-11-14 | Navigation 3 (1.2.1) instead of Navigation Compose | Stable, Compose-first, back stack owned as state and saveable |
+| 2026-11-14 | Gradle 9.9.1 wrapper (AGP 9.5 needs ≥ 9.6), compile/target SDK 37 (max for AGP 9.5) | Latest stable compatible |
+| 2026-11-14 | `dataExtractionRules`: cloud backup excluded, device-to-device transfer allowed | No data to Google Drive (offline/privacy); moving to a new tablet still works; local backup file comes in phase 5 |
+| 2026-11-14 | Bundled variable fonts Inter + Source Serif 4 (OFL, licenses in `core/designsystem/src/main/assets/licenses`) | Offline, two weights via font variation |
+| 2026-11-14 | `core:model` postponed to phase 1 | Nothing to put in it yet (no empty modules) |
