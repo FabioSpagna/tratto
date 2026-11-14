@@ -1,8 +1,17 @@
 package it.tratto.notes.feature.editor
 
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import dagger.assisted.Assisted
+import dagger.assisted.AssistedFactory
+import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
+import it.tratto.notes.core.data.NotebookContentRepository
+import it.tratto.notes.core.data.NotebookRepository
 import it.tratto.notes.core.inkcodec.EraserCircle
+import it.tratto.notes.core.model.NotebookId
+import it.tratto.notes.core.model.Page
+import it.tratto.notes.core.model.PageBackground
 import it.tratto.notes.core.model.PageId
 import it.tratto.notes.core.model.Stroke
 import it.tratto.notes.core.model.ToolType
@@ -14,54 +23,73 @@ import it.tratto.notes.feature.editor.document.EraserMode
 import it.tratto.notes.feature.editor.document.UndoHistory
 import it.tratto.notes.feature.editor.tools.EditorTool
 import it.tratto.notes.feature.editor.tools.ToolState
-import javax.inject.Inject
+import java.util.UUID
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 
 data class EditorUiState(
-    val document: EditorDocument,
+    val document: EditorDocument = EditorDocument(emptyList()),
+    val title: String = "",
+    val loading: Boolean = true,
     val tools: ToolState = ToolState(),
     /** Page whose history undo/redo act on: the page last edited. */
-    val activePageId: PageId = document.pages.first().id,
+    val activePageId: PageId? = null,
     val canUndo: Boolean = false,
     val canRedo: Boolean = false,
     val toolbarCollapsed: Boolean = false,
 )
 
 /**
- * Editor state holder. Phase 1 keeps the notebook in memory (persistence arrives in phase 2): the state survives
- * rotation and window resizes, not process death.
+ * Editor state holder. Every change is applied in memory first (instant feedback) and then queued for storage
+ * (autosave); the document survives rotation, closing the app and process death.
  */
-@HiltViewModel
-class EditorViewModel @Inject constructor() : ViewModel() {
+@HiltViewModel(assistedFactory = EditorViewModel.Factory::class)
+class EditorViewModel @AssistedInject constructor(
+    @Assisted notebookKey: String,
+    private val content: NotebookContentRepository,
+    notebooks: NotebookRepository,
+) : ViewModel() {
+    private val notebookId = NotebookId(UUID.fromString(notebookKey))
     private val clock: () -> Long = System::currentTimeMillis
     private val history = UndoHistory()
     private var eraseSession: EraseSession? = null
 
-    private val _state = MutableStateFlow(EditorUiState(EditorDocument.blank(INITIAL_PAGES)))
+    private val _state = MutableStateFlow(EditorUiState())
     val state: StateFlow<EditorUiState> = _state.asStateFlow()
 
-    /** Viewport kept here so it survives rotation; written by the canvas view, never observed. */
+    /** Viewport kept here so it survives configuration changes; written by the canvas view, never observed. */
     var camera: Camera = Camera()
+
+    init {
+        viewModelScope.launch {
+            val loaded = content.load(notebookId)
+            _state.update { it.copy(document = EditorDocument(loaded.pages, loaded.strokes), loading = false) }
+        }
+        viewModelScope.launch {
+            notebooks.observeTitle(notebookId).collect { title -> _state.update { it.copy(title = title.orEmpty()) } }
+        }
+    }
 
     fun addStroke(stroke: Stroke) {
         val placed = stroke.copy(z = _state.value.document.nextZ(stroke.pageId))
         val edit = Edit(stroke.pageId, removed = emptyList(), added = listOf(placed))
         history.record(edit)
-        applyEdit(edit, appendPageIfLast = true)
+        applyAndSave(edit)
+        appendPageIfLast(stroke.pageId)
     }
 
     fun beginErase(pageId: PageId) {
         eraseSession = EraseSession(pageId, _state.value.tools.eraserMode, clock)
     }
 
-    /** Erases on the gesture's page with [circle] in page coordinates. */
+    /** Erases on the gesture's page with [circle] in page coordinates (in memory; stored at the end of the gesture). */
     fun eraseAt(circle: EraserCircle) {
         val session = eraseSession ?: return
         val strokes = _state.value.document.strokesOf(session.pageId)
-        session.eraseAt(strokes, circle)?.let { applyEdit(it) }
+        session.eraseAt(strokes, circle)?.let { edit -> _state.update { it.copy(document = it.document.apply(edit)) } }
     }
 
     fun endErase() {
@@ -70,7 +98,8 @@ class EditorViewModel @Inject constructor() : ViewModel() {
         val edit = session.toEdit(_state.value.document.strokesOf(session.pageId))
         if (edit.isEmpty) return // nothing erased: keep undo on the page last edited
         history.record(edit)
-        refreshHistoryFlags(session.pageId)
+        content.saveStrokeEdit(edit.pageId, edit.removed, edit.added)
+        refreshHistory(edit.pageId)
     }
 
     fun undo() = replay(history::undo)
@@ -94,30 +123,64 @@ class EditorViewModel @Inject constructor() : ViewModel() {
 
     fun setToolbarCollapsed(collapsed: Boolean) = _state.update { it.copy(toolbarCollapsed = collapsed) }
 
+    fun setBackground(pageIndex: Int, background: PageBackground) {
+        val page = _state.value.document.pages.getOrNull(pageIndex)?.copy(background = background) ?: return
+        _state.update { it.copy(document = it.document.withPage(page)) }
+        content.setBackground(page)
+    }
+
+    /** Inserts a blank page after [pageIndex], with the same paper. */
+    fun addPageAfter(pageIndex: Int) {
+        val pages = _state.value.document.pages
+        val after = pages.getOrNull(pageIndex) ?: return
+        val page = Page(PageId.new(), after.background)
+        _state.update { it.copy(document = it.document.copy(pages = pages.toMutableList().apply { add(pageIndex + 1, page) })) }
+        content.addPage(notebookId, page, after.id)
+    }
+
+    /** Moves the page to the trash (kept in the database); the last remaining page cannot be deleted. */
+    fun deletePage(pageIndex: Int) {
+        val pages = _state.value.document.pages
+        if (pages.size <= 1) return
+        val page = pages.getOrNull(pageIndex) ?: return
+        _state.update { it.copy(document = it.document.copy(pages = pages - page)) }
+        content.deletePage(page.id)
+    }
+
+    fun movePage(pageIndex: Int, delta: Int) {
+        val pages = _state.value.document.pages.toMutableList()
+        val target = pageIndex + delta
+        if (pageIndex !in pages.indices || target !in pages.indices) return
+        val page = pages.removeAt(pageIndex)
+        pages.add(target, page)
+        _state.update { it.copy(document = it.document.copy(pages = pages)) }
+        content.movePage(page.id, pages.getOrNull(target - 1)?.id, pages.getOrNull(target + 1)?.id)
+    }
+
     private fun replay(next: (PageId) -> Edit?) {
-        val edit = next(_state.value.activePageId) ?: return
-        applyEdit(edit)
+        val pageId = _state.value.activePageId ?: return
+        val edit = next(pageId) ?: return
+        applyAndSave(edit)
     }
 
-    private fun applyEdit(edit: Edit, appendPageIfLast: Boolean = false) {
-        _state.update { state ->
-            var document = state.document.apply(edit)
-            if (appendPageIfLast && document.pages.last().id == edit.pageId) document = document.withPageAppended()
-            state.copy(
-                document = document,
-                activePageId = edit.pageId,
-                canUndo = history.canUndo(edit.pageId),
-                canRedo = history.canRedo(edit.pageId),
-            )
-        }
+    private fun applyAndSave(edit: Edit) {
+        _state.update { it.copy(document = it.document.apply(edit)) }
+        content.saveStrokeEdit(edit.pageId, edit.removed, edit.added)
+        refreshHistory(edit.pageId)
     }
 
-    private fun refreshHistoryFlags(pageId: PageId) = _state.update {
+    /** Writing on the last page appends a new blank page with the same paper. */
+    private fun appendPageIfLast(pageId: PageId) {
+        val pages = _state.value.document.pages
+        if (pages.lastOrNull()?.id == pageId) addPageAfter(pages.lastIndex)
+    }
+
+    private fun refreshHistory(pageId: PageId) = _state.update {
         it.copy(activePageId = pageId, canUndo = history.canUndo(pageId), canRedo = history.canRedo(pageId))
     }
 
-    companion object {
-        /** A new notebook starts with two blank pages; writing on the last page appends a new one. */
-        const val INITIAL_PAGES = 2
+    @AssistedFactory
+    interface Factory {
+        fun create(notebookKey: String): EditorViewModel
     }
 }

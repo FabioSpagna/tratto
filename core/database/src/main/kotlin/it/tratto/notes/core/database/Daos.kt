@@ -1,0 +1,93 @@
+package it.tratto.notes.core.database
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import androidx.room.Upsert
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface NotebookDao {
+    @Query(
+        """SELECT n.*, (SELECT COUNT(*) FROM pages p WHERE p.notebook_id = n.id AND p.deleted_at IS NULL) AS page_count
+           FROM notebooks n WHERE n.deleted_at IS NULL ORDER BY n.sort_order""",
+    )
+    fun observeActive(): Flow<List<NotebookWithPageCount>>
+
+    @Query(
+        """SELECT n.*, (SELECT COUNT(*) FROM pages p WHERE p.notebook_id = n.id AND p.deleted_at IS NULL) AS page_count
+           FROM notebooks n WHERE n.deleted_at IS NOT NULL ORDER BY n.deleted_at DESC""",
+    )
+    fun observeTrashed(): Flow<List<NotebookWithPageCount>>
+
+    @Query("SELECT * FROM notebooks WHERE id = :id")
+    suspend fun get(id: String): NotebookEntity?
+
+    @Query("SELECT * FROM notebooks WHERE id = :id")
+    fun observe(id: String): Flow<NotebookEntity?>
+
+    @Query("SELECT * FROM notebooks WHERE deleted_at IS NULL ORDER BY sort_order")
+    suspend fun active(): List<NotebookEntity>
+
+    @Query("SELECT MAX(sort_order) FROM notebooks")
+    suspend fun maxSortOrder(): Double?
+
+    @Upsert
+    suspend fun upsert(notebook: NotebookEntity)
+
+    @Query("DELETE FROM notebooks WHERE id = :id")
+    suspend fun deleteForever(id: String)
+
+    @Query("SELECT id FROM notebooks WHERE deleted_at IS NOT NULL")
+    suspend fun trashedIds(): List<String>
+}
+
+@Dao
+interface PageDao {
+    @Query("SELECT * FROM pages WHERE notebook_id = :notebookId AND deleted_at IS NULL ORDER BY sort_order")
+    suspend fun pagesOf(notebookId: String): List<PageEntity>
+
+    @Query("SELECT * FROM pages WHERE id = :id")
+    suspend fun get(id: String): PageEntity?
+
+    @Upsert
+    suspend fun upsert(page: PageEntity)
+}
+
+@Dao
+interface StrokeDao {
+    @Query(
+        """SELECT s.* FROM strokes s JOIN pages p ON p.id = s.page_id
+           WHERE p.notebook_id = :notebookId AND s.deleted_at IS NULL AND p.deleted_at IS NULL
+           ORDER BY s.page_id, s.z""",
+    )
+    suspend fun strokesOfNotebook(notebookId: String): List<StrokeEntity>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insert(strokes: List<StrokeEntity>)
+
+    @Query("UPDATE strokes SET deleted_at = :hlc, updated_at = :hlc WHERE id IN (:ids)")
+    suspend fun markDeleted(ids: List<String>, hlc: Long)
+
+    @Query("UPDATE strokes SET deleted_at = NULL, updated_at = :hlc WHERE id IN (:ids)")
+    suspend fun restore(ids: List<String>, hlc: Long)
+
+    @Query("SELECT id FROM strokes WHERE id IN (:ids)")
+    suspend fun existingIds(ids: List<String>): List<String>
+}
+
+@Dao
+interface ChangeLogDao {
+    @Insert
+    suspend fun insert(changes: List<ChangeLogEntity>)
+}
+
+@Dao
+interface MetaDao {
+    @Query("SELECT value FROM meta WHERE `key` = :key")
+    suspend fun get(key: String): String?
+
+    @Upsert
+    suspend fun put(meta: MetaEntity)
+}

@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="library_title">Notebooks</string>
+    <string name="library_empty">No notebooks yet. Create your first one.</string>
+    <string name="notebook_new">New notebook</string>
+    <string name="notebook_edit">Edit notebook</string>
+    <string name="notebook_open">Open</string>
+    <string name="notebook_options">Options for %1$s</string>
+    <string name="notebook_move_earlier">Move earlier</string>
+    <string name="notebook_move_later">Move later</string>
+    <string name="notebook_to_trash">Move to trash</string>
+    <string name="notebook_name">Name</string>
+    <string name="notebook_default_title">Untitled notebook</string>
+    <string name="notebook_cover">Cover</string>
+    <string name="notebook_cover_option">Cover color %1$d</string>
+    <plurals name="notebook_pages">
+        <item quantity="one">%1$d page</item>
+        <item quantity="other">%1$d pages</item>
+    </plurals>
+    <string name="trash_title">Trash</string>
+    <string name="trash_empty">The trash is empty.</string>
+    <string name="trash_empty_action">Empty trash</string>
+    <string name="trash_restore">Restore</string>
+    <string name="trash_delete_forever">Delete forever</string>
+    <string name="trash_delete_confirm">Delete this notebook forever? This cannot be undone.</string>
+    <string name="trash_empty_confirm">Delete every notebook in the trash forever? This cannot be undone.</string>
+    <string name="action_save">Save</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_back">Back</string>
+</resources>
