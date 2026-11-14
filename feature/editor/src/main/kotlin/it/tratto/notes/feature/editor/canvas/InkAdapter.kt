@@ -21,6 +21,11 @@ internal object InkAdapter {
     private val pressurePen: BrushFamily by lazy { StockBrushes.pressurePen() }
     private val highlighter: BrushFamily by lazy { StockBrushes.highlighter() }
 
+    /** Creates the brush families ahead of the first stroke. */
+    fun warmUp() {
+        ToolType.entries.forEach { family(it) }
+    }
+
     fun brush(type: ToolType, colorArgb: Int, size: Float): Brush =
         Brush.createWithColorIntArgb(family(type), colorArgb, size, EPSILON)
 

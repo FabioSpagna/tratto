@@ -87,6 +87,9 @@ class InkCanvasView(context: Context, private val listener: CanvasListener) :
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         requestFocus()
+        // Warm up native code, front buffer and brushes now: otherwise the first stroke starts late.
+        inProgress.eagerInit()
+        InkAdapter.warmUp()
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean =
