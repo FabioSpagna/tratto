@@ -8,11 +8,14 @@ import dagger.hilt.android.HiltAndroidApp
 class TrattoApplication : Application() {
 
     override fun onCreate() {
-        super.onCreate()
         if (BuildConfig.DEBUG) enableStrictMode()
+        super.onCreate()
     }
 
-    /** Debug only: surfaces any disk/network access on the main thread and leaked resources in logcat. */
+    /**
+     * Debug only: surfaces any disk/network access on the main thread and leaked resources in logcat.
+     * Log only (no penaltyDeath): Lenovo ZUI framework code triggers disk-read violations at every launch.
+     */
     private fun enableStrictMode() {
         StrictMode.setThreadPolicy(
             StrictMode.ThreadPolicy.Builder().detectAll().penaltyLog().build(),

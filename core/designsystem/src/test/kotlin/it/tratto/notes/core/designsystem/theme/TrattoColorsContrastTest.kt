@@ -22,6 +22,11 @@ class TrattoColorsContrastTest {
             "inkMuted/paperAlt" to (colors.inkMuted to colors.paperAlt),
             "accent/paper" to (colors.accent to colors.paper),
             "danger/paper" to (colors.danger to colors.paper),
+            "accent/paperAlt" to (colors.accent to colors.paperAlt),
+            "danger/paperAlt" to (colors.danger to colors.paperAlt),
+            "paper/ink (active inversion)" to (colors.paper to colors.ink),
+            "paper/accent (onTertiary)" to (colors.paper to colors.accent),
+            "paper/danger (onError)" to (colors.paper to colors.danger),
         )
         pairs.forEach { (name, pair) ->
             val ratio = contrastRatio(pair.first, pair.second)

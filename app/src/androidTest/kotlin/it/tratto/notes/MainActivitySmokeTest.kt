@@ -1,7 +1,6 @@
 package it.tratto.notes
 
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
-import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Rule
 import org.junit.Test
@@ -15,7 +14,6 @@ class MainActivitySmokeTest {
 
     @Test
     fun launch_showsHomePlaceholder() {
-        val placeholder = composeRule.activity.getString(R.string.home_placeholder)
-        composeRule.onNodeWithText(placeholder).assertExists()
+        composeRule.waitForText(composeRule.activity.getString(R.string.home_placeholder))
     }
 }

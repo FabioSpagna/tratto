@@ -25,13 +25,17 @@ fun TrattoTheme(
     val colors = if (darkTheme) DarkTrattoColors else LightTrattoColors
     CompositionLocalProvider(LocalTrattoColors provides colors) {
         MaterialTheme(
-            colorScheme = colors.toColorScheme(darkTheme),
-            typography = trattoTypography(),
+            colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme,
+            typography = TrattoTypography,
             shapes = TrattoShapes,
             content = content,
         )
     }
 }
+
+private val LightColorScheme = trattoColorScheme(LightTrattoColors, dark = false)
+private val DarkColorScheme = trattoColorScheme(DarkTrattoColors, dark = true)
+private val TrattoTypography = trattoTypography()
 
 /** Access to the Tratto tokens from composables: `TrattoTheme.colors.hairline`. */
 object TrattoTheme {
@@ -47,19 +51,35 @@ private val TrattoShapes = Shapes(
     extraLarge = RoundedCornerShape(8.dp),
 )
 
-private fun TrattoColors.toColorScheme(dark: Boolean): ColorScheme {
+/** Maps every Material role to a Tratto token, so no stock Material color can leak into components. */
+internal fun trattoColorScheme(colors: TrattoColors, dark: Boolean): ColorScheme = with(colors) {
     val base = if (dark) darkColorScheme() else lightColorScheme()
-    return base.copy(
+    base.copy(
         primary = ink,
         onPrimary = paper,
         primaryContainer = paperAlt,
         onPrimaryContainer = ink,
+        inversePrimary = paper,
         secondary = inkMuted,
         onSecondary = paper,
         secondaryContainer = paperAlt,
         onSecondaryContainer = ink,
         tertiary = accent,
         onTertiary = paper,
+        tertiaryContainer = paperAlt,
+        onTertiaryContainer = accent,
+        primaryFixed = paperAlt,
+        primaryFixedDim = paperAlt,
+        onPrimaryFixed = ink,
+        onPrimaryFixedVariant = ink,
+        secondaryFixed = paperAlt,
+        secondaryFixedDim = paperAlt,
+        onSecondaryFixed = ink,
+        onSecondaryFixedVariant = inkMuted,
+        tertiaryFixed = paperAlt,
+        tertiaryFixedDim = paperAlt,
+        onTertiaryFixed = accent,
+        onTertiaryFixedVariant = accent,
         background = paper,
         onBackground = ink,
         surface = paper,
@@ -80,6 +100,8 @@ private fun TrattoColors.toColorScheme(dark: Boolean): ColorScheme {
         outlineVariant = hairline,
         error = danger,
         onError = paper,
+        errorContainer = paperAlt,
+        onErrorContainer = danger,
         scrim = Color.Black.copy(alpha = 0.32f),
     )
 }

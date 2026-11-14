@@ -2,6 +2,7 @@
 <#
 .SYNOPSIS
   Resets or reads gfxinfo for Tratto and keeps a history in docs/perf/gfxinfo-history.json.
+  Messages are ASCII-only so Windows PowerShell 5.1 prints them correctly.
 #>
 param(
     [switch]$Reset,
@@ -26,27 +27,37 @@ function Get-Number([string]$pattern) {
     if ($m.Success) { return [double]$m.Groups[1].Value } else { return $null }
 }
 
-$entry = [ordered]@{
-    date            = (Get-Date).ToString('s')
-    label           = $Label
-    commit          = (git -C $RepoRoot rev-parse --short HEAD 2>$null)
-    totalFrames     = Get-Number 'Total frames rendered:\s*(\d+)'
-    jankyFrames     = Get-Number 'Janky frames:\s*(\d+)'
-    jankyPercent    = Get-Number 'Janky frames:\s*\d+\s*\(([\d.]+)%\)'
-    p50Ms           = Get-Number '50th percentile:\s*(\d+)ms'
-    p90Ms           = Get-Number '90th percentile:\s*(\d+)ms'
-    p95Ms           = Get-Number '95th percentile:\s*(\d+)ms'
-    p99Ms           = Get-Number '99th percentile:\s*(\d+)ms'
-    slowUiThread    = Get-Number 'Number Slow UI thread:\s*(\d+)'
-    slowBitmapUpload = Get-Number 'Number Slow bitmap uploads:\s*(\d+)'
-    slowDrawCommands = Get-Number 'Number Slow issue draw commands:\s*(\d+)'
-    missedDeadline  = Get-Number 'Number Frame deadline missed:\s*(\d+)'
+function Get-Commit {
+    $ErrorActionPreference = 'Continue'
+    $commit = git -C $RepoRoot rev-parse --short HEAD 2>$null
+    if ($LASTEXITCODE -eq 0) { return "$commit".Trim() } else { return $null }
 }
 
-if ($null -eq $entry.totalFrames) { throw "Output gfxinfo non riconosciuto. L'app è in esecuzione?" }
+$entry = [ordered]@{
+    date             = (Get-Date).ToString('s')
+    label            = $Label
+    commit           = Get-Commit
+    totalFrames      = Get-Number 'Total frames rendered:\s*(\d+)'
+    jankyFrames      = Get-Number 'Janky frames:\s*(\d+)'
+    jankyPercent     = Get-Number 'Janky frames:\s*\d+\s*\(([\d.]+)%\)'
+    p50Ms            = Get-Number '50th percentile:\s*(\d+)ms'
+    p90Ms            = Get-Number '90th percentile:\s*(\d+)ms'
+    p95Ms            = Get-Number '95th percentile:\s*(\d+)ms'
+    p99Ms            = Get-Number '99th percentile:\s*(\d+)ms'
+    slowUiThread     = Get-Number 'Number Slow UI thread:\s*(\d+)'
+    slowBitmapUpload = Get-Number 'Number Slow bitmap uploads:\s*(\d+)'
+    slowDrawCommands = Get-Number 'Number Slow issue draw commands:\s*(\d+)'
+    missedDeadline   = Get-Number 'Number Frame deadline missed:\s*(\d+)'
+}
 
+if ($null -eq $entry.totalFrames) { throw "Output gfxinfo non riconosciuto. L'app e' in esecuzione?" }
+
+# Assign first, then wrap: in Windows PowerShell 5.1 ConvertFrom-Json does not unroll arrays in a pipeline.
 $history = @()
-if (Test-Path $historyFile) { $history = @(Get-Content $historyFile -Raw | ConvertFrom-Json) }
+if (Test-Path $historyFile) {
+    $parsed = Get-Content $historyFile -Raw | ConvertFrom-Json
+    $history = @($parsed)
+}
 $previous = $history | Select-Object -Last 1
 
 New-Item -ItemType Directory -Force (Split-Path $historyFile) | Out-Null
