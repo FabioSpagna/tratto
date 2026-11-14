@@ -1,5 +1,6 @@
 package it.tratto.notes.home
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -8,6 +9,7 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -19,9 +21,9 @@ import androidx.compose.ui.unit.dp
 import it.tratto.notes.R
 import it.tratto.notes.core.designsystem.theme.TrattoTheme
 
-/** Phase 0 placeholder: verifies theme, fonts and navigation on the device. */
+/** Placeholder until the notebook library (phase 2): opens the in-memory test notebook. */
 @Composable
-fun HomeScreen(modifier: Modifier = Modifier) {
+fun HomeScreen(onOpenNotebook: () -> Unit, modifier: Modifier = Modifier) {
     Surface(modifier = modifier.fillMaxSize()) {
         Column(
             modifier = Modifier
@@ -44,6 +46,13 @@ fun HomeScreen(modifier: Modifier = Modifier) {
                 style = MaterialTheme.typography.bodyLarge,
                 color = TrattoTheme.colors.inkMuted,
             )
+            OutlinedButton(
+                onClick = onOpenNotebook,
+                modifier = Modifier.padding(top = 32.dp),
+                border = BorderStroke(1.dp, TrattoTheme.colors.ink),
+            ) {
+                Text(stringResource(R.string.home_open_test_notebook))
+            }
         }
     }
 }
@@ -51,11 +60,11 @@ fun HomeScreen(modifier: Modifier = Modifier) {
 @Preview(name = "Chiaro", widthDp = 1280, heightDp = 800)
 @Composable
 private fun HomeScreenLightPreview() {
-    TrattoTheme(darkTheme = false) { HomeScreen() }
+    TrattoTheme(darkTheme = false) { HomeScreen(onOpenNotebook = {}) }
 }
 
 @Preview(name = "Carta notte", widthDp = 800, heightDp = 1280)
 @Composable
 private fun HomeScreenDarkPreview() {
-    TrattoTheme(darkTheme = true) { HomeScreen() }
+    TrattoTheme(darkTheme = true) { HomeScreen(onOpenNotebook = {}) }
 }

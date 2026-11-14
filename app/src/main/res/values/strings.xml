@@ -3,4 +3,5 @@
 <resources>
     <string name="app_name" translatable="false">Tratto</string>
     <string name="home_placeholder">Your notebooks will appear here.</string>
+    <string name="home_open_test_notebook">Open test notebook</string>
 </resources>

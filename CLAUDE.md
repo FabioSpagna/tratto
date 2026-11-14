@@ -3,8 +3,12 @@
 Native Android app for handwritten notes with stylus, offline handwriting recognition, voice notes with local
 transcription and optional sync to the user's own cloud/NAS. **Multilingual** app: UI, handwriting recognition and
 transcription (Italian and English first, more languages by adding resources/models).
-Target device: Lenovo Yoga Tab Plus **TB710FU** (Android 16, Snapdragon 8 Gen 3, 8 GB) + Lenovo Tab Pen Pro
-(pressure, tilt, side buttons).
+**Device-agnostic**: must work on any Android 12+ tablet with an active stylus (Samsung Galaxy Tab + S Pen, Lenovo,
+Xiaomi, OnePlus, …) using only standard Android APIs — no vendor SDKs. Reference test device: Lenovo Yoga Tab Plus
+**TB710FU** (Android 16, Snapdragon 8 Gen 3, 8 GB) + Lenovo Tab Pen Pro (pressure, tilt, side buttons).
+Portability rules: tilt/orientation optional per stylus; eraser reachable without an eraser tip (button, toolbar);
+pressure normalized + user curve; no fixed frame-rate assumptions (60–144 Hz); resizable windows, multi-window and
+Samsung DeX supported (no locked orientation, state survives resize); low-latency front-buffer with automatic fallback.
 Package: `it.tratto.notes`. Developed in VS Code; build and install from the command line (PowerShell on Windows).
 
 ## Stack (stable versions only — pinned in `gradle/libs.versions.toml`)
@@ -97,8 +101,8 @@ never touch the same files; every phase goes through qa-reviewer before the user
 ## Phase status
 | Phase | Scope | Status |
 |---|---|---|
-| 0 | Environment, skeleton, CLAUDE.md, agents, skills | 🟢 done, awaiting user OK (branch `phase/0-skeleton`) |
-| 1 | Writing canvas | ⬜ |
+| 0 | Environment, skeleton, CLAUDE.md, agents, skills | ✅ done |
+| 1 | Writing canvas | 🟢 done, awaiting user OK (branch `phase/1-canvas`) |
 | 2 | Notebooks and saving | ⬜ |
 | 3 | Handwriting recognition | ⬜ |
 | 4 | Search and export | ⬜ |
@@ -128,4 +132,7 @@ Future (not planned yet): PDF annotation, images, formulas, automatic shapes.
 | 2026-11-14 | "Fully offline" relaxed to "offline-first" | Sync and model downloads need network, only when the user configures/confirms them |
 | 2026-11-14 | Voice notes with local whisper.cpp transcription, phase 7 (`docs/VOICE-NOTES.md`) | User choice: most accurate multilingual offline engine; audio never leaves the device |
 | 2026-11-14 | Sync-ready data model from phase 2 (UUID v7, HLC, tombstones, outbox, immutable strokes) | Avoids heavy migrations when sync arrives |
+| 2026-11-14 | Only stable `StockBrushes` (marker, pressurePen, highlighter); no `@Experimental*` Ink APIs; brush/pencil/calligraphy postponed | Custom brushes are experimental in ink 1.0.0 and 1.1.0-alpha11; user choice. Pressure curve applied to input pressure instead |
+| 2026-11-14 | MainActivity handles rotation/resize itself (`configChanges`, not uiMode/locale/density) | Avoids re-tessellating every ink stroke after rotation (measured p99 28 ms); smoother multi-window/DeX resizing. Compose reacts to LocalConfiguration |
+| 2026-11-14 | Pen double tap (Lenovo keyCode 601 + standard `KEYCODE_STYLUS_BUTTON_TAIL`) toggles eraser | Observed via getevent: the key reaches the focused app before the vendor handler; configurable in phase 5 |
 | 2026-11-14 | Test device Lenovo TB710FU, Android 16: ZUI relaunches the activity several times at launch | UI tests wait with `waitForText` tolerant to missing Compose hierarchy |
