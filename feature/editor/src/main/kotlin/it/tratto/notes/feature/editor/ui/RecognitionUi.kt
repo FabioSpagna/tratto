@@ -25,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import it.tratto.notes.core.designsystem.theme.TrattoTheme
@@ -68,7 +69,8 @@ internal fun modelStatusLabel(state: ModelState, language: String): String = whe
 @Composable
 internal fun ModelDownloadDialog(language: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
     val colors = TrattoTheme.colors
-    val languageName = Locale.forLanguageTag(language).getDisplayLanguage(Locale.getDefault())
+    val uiLocale = LocalConfiguration.current.locales[0]
+    val languageName = Locale.forLanguageTag(language).getDisplayLanguage(uiLocale)
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = colors.paper,

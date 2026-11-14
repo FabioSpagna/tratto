@@ -8,14 +8,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.viewinterop.AndroidView
 import it.tratto.notes.core.inkcodec.EraserCircle
 import it.tratto.notes.core.model.PageId
 import it.tratto.notes.core.model.Stroke
 import it.tratto.notes.core.model.TextBoxId
+import it.tratto.notes.core.designsystem.theme.DarkTrattoColors
+import it.tratto.notes.core.designsystem.theme.LightTrattoColors
 import it.tratto.notes.core.designsystem.theme.TrattoTheme
+import it.tratto.notes.core.data.PaperTheme
+import androidx.compose.foundation.isSystemInDarkTheme
 import it.tratto.notes.feature.editor.EditorUiState
 import it.tratto.notes.feature.editor.EditorViewModel
 import it.tratto.notes.feature.editor.canvas.CanvasColors
@@ -55,13 +58,19 @@ internal fun EditorCanvas(
         }
     }
     val tokens = TrattoTheme.colors
+    val darkSheet = when (state.paper) {
+        PaperTheme.SYSTEM -> isSystemInDarkTheme()
+        PaperTheme.LIGHT -> false
+        PaperTheme.DARK -> true
+    }
+    val sheet = if (darkSheet) DarkTrattoColors else LightTrattoColors
     val colors = CanvasColors(
-        paper = tokens.paper.toArgb(),
+        paper = sheet.paper.toArgb(),
         desk = tokens.paperAlt.toArgb(),
-        hairline = tokens.hairline.toArgb(),
-        darkInk = tokens.ink.toArgb(),
-        darkPaper = tokens.paper.luminance() < 0.5f,
-        accent = tokens.accent.toArgb(),
+        hairline = sheet.hairline.toArgb(),
+        darkInk = sheet.ink.toArgb(),
+        darkPaper = darkSheet,
+        accent = sheet.accent.toArgb(),
     )
     val tools = state.tools
     val pen = PenSettings(

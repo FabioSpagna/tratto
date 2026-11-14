@@ -10,6 +10,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import it.tratto.notes.core.data.NotebookContentRepository
 import it.tratto.notes.core.data.NotebookRepository
 import it.tratto.notes.core.data.AppSettings
+import it.tratto.notes.core.data.PaperTheme
 import it.tratto.notes.core.data.PenPreferences
 import it.tratto.notes.core.inkcodec.EraserCircle
 import it.tratto.notes.core.inkcodec.SelectionGeometry
@@ -67,6 +68,8 @@ data class EditorUiState(
     val editingTextBox: TextBox? = null,
     val message: EditorMessage? = null,
     val autoConvert: Boolean = false,
+    /** Sheet color only (the UI follows the system theme). */
+    val paper: PaperTheme = PaperTheme.SYSTEM,
     /** A file ready to be shared with the Android share sheet. */
     val share: ShareRequest? = null,
 )
@@ -127,6 +130,9 @@ class EditorViewModel @AssistedInject constructor(
         }
         viewModelScope.launch {
             settings.autoConvert.collect { enabled -> _state.update { it.copy(autoConvert = enabled) } }
+        }
+        viewModelScope.launch {
+            settings.paperTheme.collect { paper -> _state.update { it.copy(paper = paper) } }
         }
         viewModelScope.launch {
             penPreferences.load()?.let { setup -> _state.update { it.copy(tools = it.tools.restoredFrom(setup)) } }
