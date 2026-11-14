@@ -101,8 +101,8 @@ never touch the same files; every phase goes through qa-reviewer before the user
 ## Phase status
 | Phase | Scope | Status |
 |---|---|---|
-| 0 | Environment, skeleton, CLAUDE.md, agents, skills | 🟢 done, awaiting user OK (branch `phase/0-skeleton`) |
-| 1 | Writing canvas | ⬜ |
+| 0 | Environment, skeleton, CLAUDE.md, agents, skills | ✅ done |
+| 1 | Writing canvas | 🟢 done, awaiting user OK (branch `phase/1-canvas`) |
 | 2 | Notebooks and saving | ⬜ |
 | 3 | Handwriting recognition | ⬜ |
 | 4 | Search and export | ⬜ |
