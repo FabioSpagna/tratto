@@ -3,8 +3,12 @@
 Native Android app for handwritten notes with stylus, offline handwriting recognition, voice notes with local
 transcription and optional sync to the user's own cloud/NAS. **Multilingual** app: UI, handwriting recognition and
 transcription (Italian and English first, more languages by adding resources/models).
-Target device: Lenovo Yoga Tab Plus **TB710FU** (Android 16, Snapdragon 8 Gen 3, 8 GB) + Lenovo Tab Pen Pro
-(pressure, tilt, side buttons).
+**Device-agnostic**: must work on any Android 12+ tablet with an active stylus (Samsung Galaxy Tab + S Pen, Lenovo,
+Xiaomi, OnePlus, …) using only standard Android APIs — no vendor SDKs. Reference test device: Lenovo Yoga Tab Plus
+**TB710FU** (Android 16, Snapdragon 8 Gen 3, 8 GB) + Lenovo Tab Pen Pro (pressure, tilt, side buttons).
+Portability rules: tilt/orientation optional per stylus; eraser reachable without an eraser tip (button, toolbar);
+pressure normalized + user curve; no fixed frame-rate assumptions (60–144 Hz); resizable windows, multi-window and
+Samsung DeX supported (no locked orientation, state survives resize); low-latency front-buffer with automatic fallback.
 Package: `it.tratto.notes`. Developed in VS Code; build and install from the command line (PowerShell on Windows).
 
 ## Stack (stable versions only — pinned in `gradle/libs.versions.toml`)
