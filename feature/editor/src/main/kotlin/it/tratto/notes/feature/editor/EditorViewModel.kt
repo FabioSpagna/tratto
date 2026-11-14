@@ -66,6 +66,8 @@ data class EditorUiState(
     val askModelDownload: Boolean = false,
     val recognizing: Boolean = false,
     val editingTextBox: TextBox? = null,
+    /** Live text of the box being edited in place. */
+    val textDraft: String = "",
     val message: EditorMessage? = null,
     val autoConvert: Boolean = false,
     /** Sheet color only (the UI follows the system theme). */
@@ -104,6 +106,7 @@ class EditorViewModel @AssistedInject constructor(
     private val autoPending = LinkedHashMap<StrokeId, PageId>()
     private var autoJob: Job? = null
     private var lastAutoBox: TextBoxId? = null
+    private val erasedBoxes = LinkedHashMap<TextBoxId, TextBox>()
     private val notebookId = NotebookId(UUID.fromString(notebookKey))
     private val clock: () -> Long = System::currentTimeMillis
     private val history = UndoHistory()
@@ -206,6 +209,15 @@ class EditorViewModel @AssistedInject constructor(
 
     fun beginErase(pageId: PageId) {
         eraseSession = EraseSession(pageId, _state.value.tools.eraserMode, clock)
+        erasedBoxes.clear()
+    }
+
+    /** The eraser touched a text box: it disappears now and is part of the same undoable gesture. */
+    fun eraseTextBox(id: TextBoxId) {
+        val session = eraseSession ?: return
+        val box = _state.value.document.textBoxesOf(session.pageId).firstOrNull { it.id == id } ?: return
+        erasedBoxes[id] = box
+        _state.update { it.copy(document = it.document.withoutTextBox(box)) }
     }
 
     /** Erases on the gesture's page with [circle] in page coordinates (in memory; stored at the end of the gesture). */
@@ -219,9 +231,12 @@ class EditorViewModel @AssistedInject constructor(
         val session = eraseSession ?: return
         eraseSession = null
         val edit = session.toEdit(_state.value.document.strokesOf(session.pageId))
+            .copy(textBoxesRemoved = erasedBoxes.values.toList())
+        erasedBoxes.clear()
         if (edit.isEmpty) return // nothing erased: keep undo on the page last edited
         history.record(edit)
         content.saveStrokeEdit(edit.pageId, edit.removed, edit.added)
+        edit.textBoxesRemoved.forEach { content.deleteTextBox(it.id) }
         refreshHistory(edit.pageId)
         indexer.schedule(edit.pageId, _state.value.document.strokesOf(edit.pageId))
     }
@@ -291,6 +306,12 @@ class EditorViewModel @AssistedInject constructor(
     }
 
     fun clearSelection() = _state.update { it.copy(selection = null) }
+
+    /** A finger tap on empty paper: closes text editing (saving it) and clears the selection. */
+    fun onEmptyTap() {
+        finishTextEditing()
+        clearSelection()
+    }
 
     /** Deletes the selected strokes (undoable). */
     fun deleteSelection() {
@@ -372,22 +393,36 @@ class EditorViewModel @AssistedInject constructor(
 
     fun onTextBoxTapped(id: TextBoxId) {
         val box = _state.value.document.textBoxes.values.flatten().firstOrNull { it.id == id } ?: return
-        _state.update { it.copy(editingTextBox = box) }
+        _state.update { it.copy(editingTextBox = box, textDraft = box.text) }
     }
 
-    fun saveTextBox(text: String) {
-        val box = _state.value.editingTextBox?.copy(text = text.trim()) ?: return
-        _state.update { it.copy(document = it.document.withTextBox(box), editingTextBox = null) }
-        content.saveTextBox(box)
+    fun onTextDraftChange(text: String) = _state.update { it.copy(textDraft = text) }
+
+    /** Ends in-place editing (Done, tap elsewhere, scroll); one undoable edit, an empty text deletes the box. */
+    fun finishTextEditing() {
+        val old = _state.value.editingTextBox ?: return
+        val text = _state.value.textDraft
+        _state.update { it.copy(editingTextBox = null) }
+        val trimmed = text.trim()
+        if (trimmed == old.text) return
+        if (trimmed.isEmpty()) {
+            commitBoxEdit(Edit(old.pageId, emptyList(), emptyList(), textBoxesRemoved = listOf(old)))
+        } else {
+            commitBoxEdit(Edit(old.pageId, emptyList(), emptyList(), textBoxesAdded = listOf(old.copy(text = trimmed)), textBoxesRemoved = listOf(old)))
+        }
     }
 
     fun deleteTextBox() {
         val box = _state.value.editingTextBox ?: return
-        _state.update { it.copy(document = it.document.withoutTextBox(box), editingTextBox = null) }
-        content.deleteTextBox(box.id)
+        _state.update { it.copy(editingTextBox = null) }
+        commitBoxEdit(Edit(box.pageId, emptyList(), emptyList(), textBoxesRemoved = listOf(box)))
     }
 
-    fun dismissTextBox() = _state.update { it.copy(editingTextBox = null) }
+    private fun commitBoxEdit(edit: Edit) {
+        history.record(edit)
+        applyAndSave(edit)
+    }
+
 
     private fun recognize(selection: Selection) {
         _state.update { it.copy(recognizing = true) }

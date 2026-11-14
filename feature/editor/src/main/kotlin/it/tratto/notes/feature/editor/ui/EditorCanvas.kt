@@ -27,6 +27,7 @@ import it.tratto.notes.feature.editor.canvas.InkCanvasView
 import it.tratto.notes.feature.editor.canvas.PenMode
 import it.tratto.notes.feature.editor.canvas.PenSettings
 import it.tratto.notes.feature.editor.canvas.SelectionBox
+import it.tratto.notes.feature.editor.canvas.TextBoxScreen
 import it.tratto.notes.feature.editor.document.Camera
 import it.tratto.notes.feature.editor.tools.EditorTool
 
@@ -38,9 +39,13 @@ internal fun EditorCanvas(
     onVisiblePageChanged: (index: Int, count: Int) -> Unit,
     focusPage: Int = -1,
     focusBounds: List<Float>? = null,
+    onTextBoxScreen: (TextBoxScreen) -> Unit = {},
+    onCameraMoved: () -> Unit = {},
 ) {
     var focused by remember { mutableStateOf(false) }
     val currentOnVisiblePageChanged by rememberUpdatedState(onVisiblePageChanged)
+    val currentOnTextBoxScreen by rememberUpdatedState(onTextBoxScreen)
+    val currentOnCameraMoved by rememberUpdatedState(onCameraMoved)
     val listener = remember(viewModel) {
         object : CanvasListener {
             override fun onStrokeFinished(stroke: Stroke) = viewModel.addStroke(stroke)
@@ -48,13 +53,18 @@ internal fun EditorCanvas(
             override fun onErase(circle: EraserCircle) = viewModel.eraseAt(circle)
             override fun onEraseEnd() = viewModel.endErase()
             override fun onCameraChanged(camera: Camera) {
+                if (camera != viewModel.camera) currentOnCameraMoved()
                 viewModel.camera = camera
             }
             override fun onVisiblePageChanged(index: Int, count: Int) = currentOnVisiblePageChanged(index, count)
             override fun onPenToolSwitch() = viewModel.toggleEraser()
             override fun onLasso(pageId: PageId, polygon: FloatArray) = viewModel.onLasso(pageId, polygon)
-            override fun onTextBoxTapped(id: TextBoxId) = viewModel.onTextBoxTapped(id)
-            override fun onEmptyTap() = viewModel.clearSelection()
+            override fun onTextBoxTapped(id: TextBoxId, screen: TextBoxScreen) {
+                currentOnTextBoxScreen(screen)
+                viewModel.onTextBoxTapped(id)
+            }
+            override fun onEraseTextBox(id: TextBoxId) = viewModel.eraseTextBox(id)
+            override fun onEmptyTap() = viewModel.onEmptyTap()
         }
     }
     val tokens = TrattoTheme.colors
@@ -87,7 +97,7 @@ internal fun EditorCanvas(
         modifier = Modifier.fillMaxSize(),
         factory = { context -> InkCanvasView(context, listener).also { it.camera = viewModel.camera } },
         update = { view ->
-            view.render(state.document, pen, colors, state.selection?.let { SelectionBox(it.pageId, it.bounds) })
+            view.render(state.document, pen, colors, state.selection?.let { SelectionBox(it.pageId, it.bounds) }, state.editingTextBox?.id)
             if (!focused && focusPage >= 0 && focusBounds != null && state.document.pages.size > focusPage) {
                 focused = true
                 view.focusOn(focusPage, focusBounds)

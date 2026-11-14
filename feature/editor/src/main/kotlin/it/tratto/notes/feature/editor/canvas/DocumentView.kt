@@ -83,6 +83,13 @@ internal class DocumentView(context: Context) : View(context) {
             invalidate()
         }
 
+    /** Text box being edited in place (drawn by the editor overlay instead). */
+    var editingTextBox: TextBoxId? = null
+        set(value) {
+            field = value
+            invalidate()
+        }
+
     /** The text box under a page point, if any. */
     fun textBoxAt(pageIndex: Int, x: Float, y: Float): TextBoxId? {
         val page = document?.pages?.getOrNull(pageIndex) ?: return null
@@ -156,7 +163,7 @@ internal class DocumentView(context: Context) : View(context) {
             strokes.forEach { if (it.tool.drawnUnderInk) draw(canvas, it, colors) }
             strokes.forEach { if (!it.tool.drawnUnderInk) draw(canvas, it, colors) }
             canvas.withMatrix(strokeToScreen) {
-                doc.textBoxesOf(page.id).forEach { box -> drawTextBox(this, box) }
+                doc.textBoxesOf(page.id).forEach { box -> if (box.id != editingTextBox) drawTextBox(this, box) }
                 selection?.takeIf { it.pageId == page.id }?.let { drawSelection(this, it, s, colors) }
                 highlight?.takeIf { it.pageId == page.id }?.let { h ->
                     highlightPaint.color = (colors.accent and 0x00FFFFFF) or 0x33000000

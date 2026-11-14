@@ -65,4 +65,5 @@
     <string name="export_notebook_pdf">Export notebook (PDF)</string>
     <string name="export_text">Export text</string>
     <string name="message_export_failed">Export failed. Please try again.</string>
+    <string name="text_done">Done</string>
 </resources>

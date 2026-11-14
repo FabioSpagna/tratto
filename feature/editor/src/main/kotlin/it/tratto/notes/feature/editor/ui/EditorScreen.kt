@@ -28,6 +28,11 @@ import it.tratto.notes.core.model.PageBackground
 import it.tratto.notes.core.recognition.ModelState
 import it.tratto.notes.feature.editor.EditorViewModel
 import it.tratto.notes.feature.editor.ExportKind
+import it.tratto.notes.feature.editor.canvas.TextBoxScreen
+import it.tratto.notes.core.data.PaperTheme
+import it.tratto.notes.core.designsystem.theme.DarkTrattoColors
+import it.tratto.notes.core.designsystem.theme.LightTrattoColors
+import androidx.compose.foundation.isSystemInDarkTheme
 import it.tratto.notes.feature.editor.tools.EditorTool
 
 /** Full-screen page editor: the page in the centre, a slim collapsible toolbar on the left. */
@@ -46,6 +51,7 @@ fun EditorScreen(
     val pageCount = state.document.pages.size
     var openPanel by rememberSaveable { mutableStateOf<ToolbarPanel?>(null) }
     val anchors = remember { mutableStateMapOf<ToolbarPanel, Float>() }
+    var editScreen by remember { mutableStateOf<TextBoxScreen?>(null) }
     val pageActions = remember(viewModel) {
         object : PageActions {
             override fun setBackground(background: PageBackground) = viewModel.setBackground(visiblePage, background)
@@ -63,7 +69,29 @@ fun EditorScreen(
             onVisiblePageChanged = { index, _ -> visiblePage = index },
             focusPage = focusPage,
             focusBounds = focusBounds,
+            onTextBoxScreen = { editScreen = it },
+            onCameraMoved = viewModel::finishTextEditing,
         )
+        val editing = state.editingTextBox
+        val screen = editScreen
+        if (editing != null && screen != null) {
+            val darkSheet = when (state.paper) {
+                PaperTheme.SYSTEM -> isSystemInDarkTheme()
+                PaperTheme.LIGHT -> false
+                PaperTheme.DARK -> true
+            }
+            key(editing.id) {
+                InlineTextEditor(
+                    box = editing,
+                    screen = screen,
+                    inkColor = if (darkSheet) DarkTrattoColors.ink else LightTrattoColors.ink,
+                    text = state.textDraft,
+                    onTextChange = viewModel::onTextDraftChange,
+                    onDone = viewModel::finishTextEditing,
+                    onDelete = viewModel::deleteTextBox,
+                )
+            }
+        }
         Column(Modifier.fillMaxSize()) {
             EditorTopBar(
                 title = state.title,
@@ -136,11 +164,6 @@ fun EditorScreen(
         state.share?.let { request ->
             context.startActivity(viewModel.shareIntent(request))
             viewModel.shareStarted()
-        }
-    }
-    state.editingTextBox?.let { box ->
-        key(box.id) {
-            TextBoxDialog(box.text, onSave = viewModel::saveTextBox, onDelete = viewModel::deleteTextBox, onDismiss = viewModel::dismissTextBox)
         }
     }
 }

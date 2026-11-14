@@ -41,13 +41,19 @@ interface CanvasListener {
     fun onLasso(pageId: PageId, polygon: FloatArray)
 
     /** A finger tap on a text box. */
-    fun onTextBoxTapped(id: TextBoxId)
+    fun onTextBoxTapped(id: TextBoxId, screen: TextBoxScreen)
+
+    /** The eraser touched a text box. */
+    fun onEraseTextBox(id: TextBoxId)
 
     /** A finger tap on empty paper (clears the selection). */
     fun onEmptyTap()
 }
 
 enum class PenMode { DRAW, ERASE, LASSO }
+
+/** Where a text box is on screen (px) and the current zoom, so it can be edited in place. */
+data class TextBoxScreen(val left: Float, val top: Float, val width: Float, val scale: Float)
 
 /** What the stylus does right now. */
 data class PenSettings(val type: ToolType, val colorArgb: Int, val size: Float, val mode: PenMode)
@@ -129,7 +135,8 @@ class InkCanvasView(context: Context, private val listener: CanvasListener) :
         get() = documentView.camera
         set(value) = applyCamera(value)
 
-    fun render(newDocument: EditorDocument, newPen: PenSettings, newColors: CanvasColors, selection: SelectionBox?) {
+    fun render(newDocument: EditorDocument, newPen: PenSettings, newColors: CanvasColors, selection: SelectionBox?, editing: TextBoxId?) {
+        documentView.editingTextBox = editing
         pen = newPen
         colors = newColors
         documentView.selection = selection
@@ -285,12 +292,26 @@ class InkCanvasView(context: Context, private val listener: CanvasListener) :
     }
 
     private fun onTap(x: Float, y: Float) {
+        val doc = document ?: return
         val world = toWorld(x, y)
         val layout = documentView.documentLayout()
         val pageIndex = layout.pageIndexAt(world[1])
         val box = if (pageIndex >= 0) documentView.textBoxAt(pageIndex, world[0], world[1] - layout.pageTop(pageIndex)) else null
         documentView.highlight = null
-        if (box != null) listener.onTextBoxTapped(box) else listener.onEmptyTap()
+        if (box == null) {
+            listener.onEmptyTap()
+            return
+        }
+        val s = documentView.scale()
+        val tb = doc.textBoxesOf(doc.pages[pageIndex].id).first { it.id == box }
+        val pageTop = layout.pageTop(pageIndex)
+        val screen = TextBoxScreen(
+            left = (tb.x - documentView.camera.left) * s,
+            top = (pageTop + tb.y - documentView.camera.top) * s,
+            width = tb.width * s,
+            scale = s,
+        )
+        listener.onTextBoxTapped(box, screen)
     }
 
     /** Erases along the segment from the last eraser position, so fast movements leave no gaps. */
@@ -309,6 +330,7 @@ class InkCanvasView(context: Context, private val listener: CanvasListener) :
         val world = toWorld(x, y)
         val pageTop = documentView.documentLayout().pageTop(erasePage)
         listener.onErase(EraserCircle(world[0], world[1] - pageTop, eraserRadiusPx / documentView.scale()))
+        documentView.textBoxAt(erasePage, world[0], world[1] - pageTop)?.let(listener::onEraseTextBox)
     }
 
     /** One- or two-finger navigation: pan with the focus point, pinch to zoom around it. */

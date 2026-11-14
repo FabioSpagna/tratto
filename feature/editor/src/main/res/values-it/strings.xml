@@ -65,4 +65,5 @@
     <string name="export_notebook_pdf">Esporta quaderno (PDF)</string>
     <string name="export_text">Esporta testo</string>
     <string name="message_export_failed">Esportazione non riuscita. Riprova.</string>
+    <string name="text_done">Fine</string>
 </resources>
