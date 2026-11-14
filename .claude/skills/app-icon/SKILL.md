@@ -11,10 +11,9 @@ description: Specifications and procedure for Tratto's adaptive launcher icon - 
 - Each layer is a **Vector Drawable** with `android:width/height="108dp"`, `viewportWidth/Height="108"`.
 - **Safe zone**: the meaningful foreground must fit in the central circle of diameter **66dp**
   (coordinates 21..87). The outer 18dp per side may be cropped or used for parallax.
-- Tratto design:
-  - background: diagonal linear gradient from ink blue `#1E3A8A` (top-left) to night blue `#0F172A`
-    (bottom-right) — `<aapt:attr name="android:fillColor"><gradient android:type="linear" .../>`;
-  - foreground: one white stroke of variable width forming a cursive "t", inside the safe zone.
+- Tratto design (paper style, see `docs/DESIGN.md`):
+  - background: solid paper color `#F7F5F0` (no gradient);
+  - foreground: one ink-blue `#1E3A8A` stroke of variable width forming a cursive "t", inside the safe zone.
     Variable width = a filled outline path (two offset curves joined), not a stroked path;
   - monochrome: same glyph path, single color (the system tints it), no background.
 - Play Store: PNG **512×512**, 32-bit, full square (Play applies the mask), ≤ 1 MB.

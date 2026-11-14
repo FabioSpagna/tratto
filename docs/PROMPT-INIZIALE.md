@@ -124,8 +124,9 @@ impostazioni, onboarding breve al primo avvio, icona definitiva.
 
 ## 6. Icona
 Usa la skill app-icon. Icona adattiva in Vector Drawable:
-- Background: sfumatura diagonale da blu inchiostro (#1E3A8A) a blu notte (#0F172A).
-- Foreground: un unico tratto di penna bianco a spessore variabile che forma una "t" corsiva,
+- Stile: vedi docs/DESIGN.md (carta digitale).
+- Background: colore carta pieno (#F7F5F0).
+- Foreground: un unico tratto di penna blu inchiostro (#1E3A8A) a spessore variabile che forma una "t" corsiva,
   dentro la zona sicura.
 - Livello monochrome (icone a tema Android 13+).
 - PNG 512×512 per lo Store.

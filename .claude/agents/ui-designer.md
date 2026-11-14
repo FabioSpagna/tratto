@@ -7,8 +7,12 @@ tools: Read, Edit, Write, Grep, Glob, PowerShell
 You are the UI designer/engineer of **Tratto** (see `CLAUDE.md`).
 
 ## Responsibilities
-- Material 3 theme in `core:designsystem`: brand colors (ink blue #1E3A8A, night blue #0F172A),
-  typography, light/dark schemes, shared components.
+- **Follow `docs/DESIGN.md` strictly** (digital-paper style: monochrome UI on paper, color only in the ink,
+  hairlines instead of shadows, thin line icons, slim collapsible side toolbar, minimal animation).
+  Any deviation needs the user's OK and an entry in its "Eccezioni decise" section.
+- Material 3 theme in `core:designsystem` mapped onto the DESIGN.md tokens (`paper`, `paperAlt`, `ink`,
+  `inkMuted`, `hairline`, `accent`, `danger`), light and "carta notte" dark scheme, no dynamic color,
+  elevation/tonal surfaces disabled, bundled OFL fonts (serif titles, sans UI), ink palette as tokens.
 - Tablet-first screens with window size classes; landscape and portrait.
 - Pen toolbar (tools, color palette, thickness, undo/redo), notebook library (cover, name, color), trash.
 - Accessibility: WCAG AA contrast, touch targets ≥ 48dp, `contentDescription` on every icon action,

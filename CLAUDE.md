@@ -36,6 +36,13 @@ Dependency rule: `feature:* → core:data → core:database / core:model`. Featu
 
 Modules are created only in the phase that uses them (no empty modules).
 
+## Design
+Visual style is defined in **`docs/DESIGN.md`** — mandatory for every screen and component.
+In short: minimal "digital paper" look inspired by e-paper tablets (reMarkable-like), monochrome UI on warm
+paper (`#F7F5F0`), no shadows or gradients, thin line icons, slim collapsible side toolbar; **color only in the
+ink** (curated palette + picker) and notebook covers; pressure/tilt-driven tools (fineliner, ballpoint, marker,
+brush, pencil, calligraphy, highlighter). Bundled fonts (serif titles, sans UI), no dynamic color.
+
 ## Commands (PowerShell, from repo root)
 ```powershell
 ./gradlew assembleDebug                      # build
@@ -85,3 +92,5 @@ never touch the same files; every phase goes through qa-reviewer before the user
 | 2026-11-14 | Vertical continuous scroll of A4 pages (1000×1414 logical units) | User choice; natural with pinch zoom/pan |
 | 2026-11-14 | minSdk 31 | Target tablet runs Android 13+; avoids compat code |
 | 2026-11-14 | Modules created per phase | No empty/dead modules |
+| 2026-11-14 | "Digital paper" style (reMarkable-like) with colored ink and pressure tools — see `docs/DESIGN.md` | User choice: one consistent standard; UI monochrome, color reserved for ink |
+| 2026-11-14 | Icon: ink-blue cursive "t" on paper background (replaces blue gradient) | Coherent with the paper style |
