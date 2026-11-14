@@ -100,6 +100,8 @@ class FakeSettings(auto: Boolean = false) : AppSettings {
     override fun setPaperTheme(theme: PaperTheme) { paperTheme.value = theme }
     override val autoConvert = MutableStateFlow(auto)
     override fun setAutoConvert(enabled: Boolean) { autoConvert.value = enabled }
+    override val strikeToErase = MutableStateFlow(true)
+    override fun setStrikeToErase(enabled: Boolean) { strikeToErase.value = enabled }
 }
 
 class FakeExporter : NotebookExporter {

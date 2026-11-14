@@ -3,6 +3,7 @@ package it.tratto.notes.feature.editor.canvas
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Matrix
+import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.ViewConfiguration
@@ -45,6 +46,9 @@ interface CanvasListener {
 
     /** The eraser touched a text box. */
     fun onEraseTextBox(id: TextBoxId)
+
+    /** A finger held still on the paper (selects the handwriting there). Page coordinates. */
+    fun onLongPress(pageId: PageId, x: Float, y: Float)
 
     /** A finger tap on empty paper (clears the selection). */
     fun onEmptyTap()
@@ -96,6 +100,7 @@ class InkCanvasView(context: Context, private val listener: CanvasListener) :
     private var tapDownTime = 0L
     private var tapCandidate = false
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
+    private val longPress = Runnable { onLongPressed() }
 
     // Finger navigation state
     private var lastFocusX = 0f
@@ -187,6 +192,8 @@ class InkCanvasView(context: Context, private val listener: CanvasListener) :
         val index = event.actionIndex
         if (event.isStylus(index) && stylusPointerId == NO_POINTER) {
             lastFingerCount = 0 // the pen takes over any finger navigation
+            tapCandidate = false
+            removeCallbacks(longPress)
             stylusPointerId = event.getPointerId(index)
             requestUnbufferedDispatch(event)
             when {
@@ -199,6 +206,8 @@ class InkCanvasView(context: Context, private val listener: CanvasListener) :
             tapDownX = event.getX(index)
             tapDownY = event.getY(index)
             tapDownTime = event.eventTime
+            removeCallbacks(longPress)
+            if (tapCandidate) postDelayed(longPress, ViewConfiguration.getLongPressTimeout().toLong())
             resetFingerTracking(event)
         }
     }
@@ -216,7 +225,10 @@ class InkCanvasView(context: Context, private val listener: CanvasListener) :
                 addLassoPoint(event.getX(index), event.getY(index))
             }
         } else {
-            if (tapCandidate && hypot(event.x - tapDownX, event.y - tapDownY) > touchSlop) tapCandidate = false
+            if (tapCandidate && (event.pointerCount > 1 || hypot(event.x - tapDownX, event.y - tapDownY) > touchSlop)) {
+                tapCandidate = false
+                removeCallbacks(longPress)
+            }
             navigate(event)
         }
     }
@@ -241,6 +253,7 @@ class InkCanvasView(context: Context, private val listener: CanvasListener) :
             val isTap = tapCandidate && event.actionMasked == MotionEvent.ACTION_UP &&
                 event.eventTime - tapDownTime < TAP_TIMEOUT_MS
             tapCandidate = false
+            removeCallbacks(longPress)
             if (isTap) onTap(event.x, event.y)
             resetFingerTracking(event, excludeIndex = index)
         }
@@ -289,6 +302,18 @@ class InkCanvasView(context: Context, private val listener: CanvasListener) :
         lassoPage = -1
         lassoPoints.clear()
         documentView.lasso = null
+    }
+
+    private fun onLongPressed() {
+        if (!tapCandidate || stylusPointerId != NO_POINTER) return
+        tapCandidate = false
+        val doc = document ?: return
+        val world = toWorld(tapDownX, tapDownY)
+        val layout = documentView.documentLayout()
+        val pageIndex = layout.pageIndexAt(world[1])
+        val page = doc.pages.getOrNull(pageIndex) ?: return
+        performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+        listener.onLongPress(page.id, world[0], world[1] - layout.pageTop(pageIndex))
     }
 
     private fun onTap(x: Float, y: Float) {

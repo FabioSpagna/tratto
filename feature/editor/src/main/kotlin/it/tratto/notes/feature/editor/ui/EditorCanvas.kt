@@ -65,6 +65,7 @@ internal fun EditorCanvas(
             }
             override fun onEraseTextBox(id: TextBoxId) = viewModel.eraseTextBox(id)
             override fun onEmptyTap() = viewModel.onEmptyTap()
+            override fun onLongPress(pageId: PageId, x: Float, y: Float) = viewModel.onLongPress(pageId, x, y)
         }
     }
     val tokens = TrattoTheme.colors

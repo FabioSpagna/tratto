@@ -41,6 +41,8 @@ import javax.inject.Inject
 class SettingsViewModel @Inject constructor(private val settings: AppSettings) : ViewModel() {
     val paperTheme = settings.paperTheme
     val autoConvert = settings.autoConvert
+    val strikeToErase = settings.strikeToErase
+    fun setStrikeToErase(enabled: Boolean) = settings.setStrikeToErase(enabled)
     fun setPaperTheme(theme: PaperTheme) = settings.setPaperTheme(theme)
     fun setAutoConvert(enabled: Boolean) = settings.setAutoConvert(enabled)
 }
@@ -55,6 +57,7 @@ private val paperOptions = listOf(
 fun SettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = hiltViewModel()) {
     val paper by viewModel.paperTheme.collectAsStateWithLifecycle()
     val autoConvert by viewModel.autoConvert.collectAsStateWithLifecycle()
+    val strike by viewModel.strikeToErase.collectAsStateWithLifecycle()
     val colors = TrattoTheme.colors
     Surface(Modifier.fillMaxSize(), color = colors.paper) {
         Column(Modifier.safeDrawingPadding()) {
@@ -84,24 +87,31 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = hiltViewMo
                 }
                 Text(stringResource(R.string.settings_paper_hint), style = MaterialTheme.typography.bodySmall, color = colors.inkMuted)
             }
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 56.dp)
-                    .toggleable(value = autoConvert, role = Role.Switch, onValueChange = viewModel::setAutoConvert)
-                    .padding(horizontal = 24.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text(stringResource(R.string.settings_auto_convert), style = MaterialTheme.typography.titleMedium)
-                    Text(stringResource(R.string.settings_auto_convert_hint), style = MaterialTheme.typography.bodySmall, color = colors.inkMuted)
-                }
-                Switch(
-                    checked = autoConvert,
-                    onCheckedChange = null,
-                    colors = SwitchDefaults.colors(checkedTrackColor = colors.ink, checkedThumbColor = colors.paper),
-                )
-            }
+            SwitchRow(R.string.settings_auto_convert, R.string.settings_auto_convert_hint, autoConvert, viewModel::setAutoConvert)
+            SwitchRow(R.string.settings_strike, R.string.settings_strike_hint, strike, viewModel::setStrikeToErase)
         }
+    }
+}
+
+@Composable
+private fun SwitchRow(title: Int, hint: Int, checked: Boolean, onChange: (Boolean) -> Unit) {
+    val colors = TrattoTheme.colors
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp)
+            .toggleable(value = checked, role = Role.Switch, onValueChange = onChange)
+            .padding(horizontal = 24.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(stringResource(title), style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(hint), style = MaterialTheme.typography.bodySmall, color = colors.inkMuted)
+        }
+        Switch(
+            checked = checked,
+            onCheckedChange = null,
+            colors = SwitchDefaults.colors(checkedTrackColor = colors.ink, checkedThumbColor = colors.paper),
+        )
     }
 }

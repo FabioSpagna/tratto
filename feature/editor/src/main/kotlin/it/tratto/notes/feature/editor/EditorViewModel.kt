@@ -70,6 +70,7 @@ data class EditorUiState(
     val textDraft: String = "",
     val message: EditorMessage? = null,
     val autoConvert: Boolean = false,
+    val strikeToErase: Boolean = true,
     /** Sheet color only (the UI follows the system theme). */
     val paper: PaperTheme = PaperTheme.SYSTEM,
     /** A file ready to be shared with the Android share sheet. */
@@ -135,6 +136,9 @@ class EditorViewModel @AssistedInject constructor(
             settings.autoConvert.collect { enabled -> _state.update { it.copy(autoConvert = enabled) } }
         }
         viewModelScope.launch {
+            settings.strikeToErase.collect { enabled -> _state.update { it.copy(strikeToErase = enabled) } }
+        }
+        viewModelScope.launch {
             settings.paperTheme.collect { paper -> _state.update { it.copy(paper = paper) } }
         }
         viewModelScope.launch {
@@ -146,12 +150,45 @@ class EditorViewModel @AssistedInject constructor(
     }
 
     fun addStroke(stroke: Stroke) {
+        if (strikeThrough(stroke)) return
         val placed = stroke.copy(z = _state.value.document.nextZ(stroke.pageId))
         val edit = Edit(stroke.pageId, removed = emptyList(), added = listOf(placed))
         history.record(edit)
         applyAndSave(edit)
         appendPageIfLast(stroke.pageId)
         if (_state.value.autoConvert && stroke.tool != ToolType.HIGHLIGHTER) scheduleAutoConvert(placed)
+    }
+
+    /**
+     * A straight line through words deletes them (handwriting and typed text) instead of being drawn; underlines
+     * and other strokes are kept. One undoable edit. Returns true when the stroke was a strike-through.
+     */
+    private fun strikeThrough(stroke: Stroke): Boolean {
+        if (!_state.value.strikeToErase || stroke.tool == ToolType.HIGHLIGHTER) return false
+        val line = SelectionGeometry.strikeLine(stroke.points) ?: return false
+        val doc = _state.value.document
+        val struckStrokes = doc.strokesOf(stroke.pageId).filter { SelectionGeometry.strikes(line, it.points.bounds()) }
+        val struckBoxes = doc.textBoxesOf(stroke.pageId).filter { SelectionGeometry.strikes(line, boxBounds(it)) }
+        if (struckStrokes.isEmpty() && struckBoxes.isEmpty()) return false
+        val edit = Edit(stroke.pageId, struckStrokes, emptyList(), textBoxesRemoved = struckBoxes)
+        history.record(edit)
+        applyAndSave(edit)
+        return true
+    }
+
+    /** Selects the handwritten line under a long-pressed point (typed text is edited with a simple tap). */
+    fun onLongPress(pageId: PageId, x: Float, y: Float) {
+        val doc = _state.value.document
+        val line = SelectionGeometry.groupIntoLines(doc.strokesOf(pageId)).firstOrNull { strokes ->
+            SelectionGeometry.boundsOf(strokes).inflate(LONG_PRESS_SLOP).let { b -> x in b.minX..b.maxX && y in b.minY..b.maxY }
+        } ?: return
+        _state.update { it.copy(selection = Selection(pageId, line.mapTo(HashSet()) { s -> s.id }, SelectionGeometry.boundsOf(line))) }
+    }
+
+    private fun boxBounds(box: TextBox): Bounds {
+        val lines = box.text.lines()
+        val textWidth = (lines.maxOf { it.length } * box.fontSize * CHAR_WIDTH).coerceAtMost(box.width)
+        return Bounds(box.x, box.y, box.x + textWidth, box.y + lines.size * box.fontSize * LINE_HEIGHT)
     }
 
     // --- Automatic conversion (handwriting → text a moment after the pen stops) ---
@@ -508,6 +545,8 @@ class EditorViewModel @AssistedInject constructor(
         const val MIME_PDF = "application/pdf"
         const val MIME_TEXT = "text/plain"
         const val LINE_HEIGHT = 1.15f
+        const val LONG_PRESS_SLOP = 12f
+        const val CHAR_WIDTH = 0.55f
     }
 
     @AssistedFactory

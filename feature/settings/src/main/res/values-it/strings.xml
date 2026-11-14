@@ -9,4 +9,6 @@
     <string name="action_back">Indietro</string>
     <string name="settings_auto_convert">Scrittura → testo automatica</string>
     <string name="settings_auto_convert_hint">Un attimo dopo che smetti di scrivere, la scrittura diventa testo corretto. Annulla la riporta indietro.</string>
+    <string name="settings_strike">Barra per cancellare</string>
+    <string name="settings_strike_hint">Una riga dritta tirata sopra le parole le cancella. Le sottolineature restano.</string>
 </resources>
