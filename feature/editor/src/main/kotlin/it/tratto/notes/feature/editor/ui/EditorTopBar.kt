@@ -41,6 +41,7 @@ internal fun EditorTopBar(pageNumber: Int, pageCount: Int, onBack: () -> Unit) {
         Text(
             text = stringResource(R.string.editor_test_notebook),
             style = MaterialTheme.typography.titleLarge,
+            color = colors.ink,
             modifier = Modifier.weight(1f),
         )
         Text(

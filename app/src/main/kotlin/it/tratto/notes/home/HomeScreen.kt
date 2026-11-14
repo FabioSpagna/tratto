@@ -46,6 +46,13 @@ fun HomeScreen(onOpenNotebook: () -> Unit, modifier: Modifier = Modifier) {
                 style = MaterialTheme.typography.bodyLarge,
                 color = TrattoTheme.colors.inkMuted,
             )
+            OutlinedButton(
+                onClick = onOpenNotebook,
+                modifier = Modifier.padding(top = 32.dp),
+                border = BorderStroke(1.dp, TrattoTheme.colors.ink),
+            ) {
+                Text(stringResource(R.string.home_open_test_notebook))
+            }
         }
     }
 }

@@ -96,7 +96,7 @@ private fun Swatch(argb: Int, name: String, selected: Boolean, onClick: () -> Un
                 .border(2.dp, if (selected) colors.ink else Color.Transparent, CircleShape)
                 .padding(4.dp)
                 .clip(CircleShape)
-                .background(Color(argb).copy(alpha = 1f)),
+                .background(swatchColor(argb)),
         )
     }
 }

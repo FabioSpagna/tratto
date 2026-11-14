@@ -19,6 +19,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toArgb
+import it.tratto.notes.feature.editor.canvas.InkAdapter
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -151,7 +154,7 @@ private fun ColorButton(tools: ToolState, selected: Boolean, onClick: () -> Unit
             Modifier
                 .size(24.dp)
                 .clip(CircleShape)
-                .background(Color(argb).copy(alpha = 1f))
+                .background(swatchColor(argb))
                 .border(1.dp, colors.hairline, CircleShape),
         )
     }
@@ -180,6 +183,17 @@ private fun ToolbarDivider() {
         thickness = 1.dp,
         color = TrattoTheme.colors.hairline,
     )
+}
+
+/**
+ * Swatch fill as the ink looks on the current paper: opaque (highlighters shown at full strength) and black shown
+ * as the light ink token on "carta notte", like the strokes on the page.
+ */
+@Composable
+internal fun swatchColor(argb: Int): Color {
+    val colors = TrattoTheme.colors
+    val darkPaper = colors.paper.luminance() < 0.5f
+    return Color(InkAdapter.displayColor(argb, darkPaper, colors.ink.toArgb())).copy(alpha = 1f)
 }
 
 /** Visual size of the thickness dot for preset [index] (0..4). */
