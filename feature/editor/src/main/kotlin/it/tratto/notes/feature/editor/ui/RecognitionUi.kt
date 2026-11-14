@@ -85,6 +85,7 @@ internal fun MessageDialog(message: EditorMessage, onDismiss: () -> Unit) {
     val colors = TrattoTheme.colors
     val text = when (message) {
         EditorMessage.NOTHING_RECOGNIZED -> stringResource(R.string.message_nothing_recognized)
+        EditorMessage.EXPORT_FAILED -> stringResource(R.string.message_export_failed)
     }
     AlertDialog(
         onDismissRequest = onDismiss,

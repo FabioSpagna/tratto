@@ -14,6 +14,7 @@ import androidx.ink.authoring.InProgressStrokesView
 import androidx.ink.strokes.StrokeInput
 import androidx.input.motionprediction.MotionEventPredictor
 import it.tratto.notes.core.inkcodec.EraserCircle
+import it.tratto.notes.core.model.Bounds
 import it.tratto.notes.core.model.PageId
 import it.tratto.notes.core.model.Stroke
 import it.tratto.notes.core.model.StrokeId
@@ -139,6 +140,16 @@ class InkCanvasView(context: Context, private val listener: CanvasListener) :
         } else {
             documentView.setDocument(newDocument, newColors)
         }
+    }
+
+    /** Scrolls to [pageIndex] and highlights [bounds] (minX, minY, maxX, maxY in page coordinates), e.g. a search hit. */
+    fun focusOn(pageIndex: Int, bounds: List<Float>) {
+        val doc = document ?: return
+        val page = doc.pages.getOrNull(pageIndex) ?: return
+        val layout = documentView.documentLayout()
+        documentView.highlight = SelectionBox(page.id, Bounds(bounds[0], bounds[1], bounds[2], bounds[3]))
+        val visibleHeight = if (height > 0) height / documentView.scale() else 0f
+        applyCamera(documentView.camera.copy(top = layout.pageTop(pageIndex) + bounds[1] - visibleHeight / 3))
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
@@ -278,6 +289,7 @@ class InkCanvasView(context: Context, private val listener: CanvasListener) :
         val layout = documentView.documentLayout()
         val pageIndex = layout.pageIndexAt(world[1])
         val box = if (pageIndex >= 0) documentView.textBoxAt(pageIndex, world[0], world[1] - layout.pageTop(pageIndex)) else null
+        documentView.highlight = null
         if (box != null) listener.onTextBoxTapped(box) else listener.onEmptyTap()
     }
 

@@ -8,11 +8,13 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -25,6 +27,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import it.tratto.notes.core.model.PageBackground
 import it.tratto.notes.core.recognition.ModelState
 import it.tratto.notes.feature.editor.EditorViewModel
+import it.tratto.notes.feature.editor.ExportKind
 import it.tratto.notes.feature.editor.tools.EditorTool
 
 /** Full-screen page editor: the page in the centre, a slim collapsible toolbar on the left. */
@@ -32,6 +35,8 @@ import it.tratto.notes.feature.editor.tools.EditorTool
 fun EditorScreen(
     notebookKey: String,
     onBack: () -> Unit,
+    focusPage: Int = -1,
+    focusBounds: List<Float>? = null,
     viewModel: EditorViewModel = hiltViewModel<EditorViewModel, EditorViewModel.Factory>(
         creationCallback = { factory -> factory.create(notebookKey) },
     ),
@@ -47,6 +52,7 @@ fun EditorScreen(
             override fun addPageAfter() = viewModel.addPageAfter(visiblePage)
             override fun movePage(delta: Int) = viewModel.movePage(visiblePage, delta)
             override fun deletePage() = viewModel.deletePage(visiblePage)
+            override fun export(kind: ExportKind) = viewModel.export(kind, visiblePage)
         }
     }
 
@@ -55,6 +61,8 @@ fun EditorScreen(
             state = state,
             viewModel = viewModel,
             onVisiblePageChanged = { index, _ -> visiblePage = index },
+            focusPage = focusPage,
+            focusBounds = focusBounds,
         )
         Column(Modifier.fillMaxSize()) {
             EditorTopBar(
@@ -123,6 +131,13 @@ fun EditorScreen(
         ModelDownloadDialog(state.recognitionLanguage, onConfirm = viewModel::confirmModelDownload, onDismiss = viewModel::dismissModelDownload)
     }
     state.message?.let { MessageDialog(it, onDismiss = viewModel::dismissMessage) }
+    val context = LocalContext.current
+    LaunchedEffect(state.share) {
+        state.share?.let { request ->
+            context.startActivity(viewModel.shareIntent(request))
+            viewModel.shareStarted()
+        }
+    }
     state.editingTextBox?.let { box ->
         key(box.id) {
             TextBoxDialog(box.text, onSave = viewModel::saveTextBox, onDelete = viewModel::deleteTextBox, onDismiss = viewModel::dismissTextBox)

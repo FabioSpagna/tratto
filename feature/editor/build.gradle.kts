@@ -14,6 +14,7 @@ dependencies {
     implementation(project(":core:ink-codec"))
     implementation(project(":core:data"))
     implementation(project(":core:recognition"))
+    implementation(project(":core:export"))
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.ink.authoring)

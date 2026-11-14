@@ -68,6 +68,14 @@ internal class DocumentView(context: Context) : View(context) {
             field = value
         }
 
+    /** A search hit to highlight until the next tap. */
+    var highlight: SelectionBox? = null
+        set(value) {
+            field = value
+            invalidate()
+        }
+    private val highlightPaint = Paint()
+
     /** Lasso being drawn, world coordinates x0, y0, x1, y1, ... */
     var lasso: List<Float>? = null
         set(value) {
@@ -150,6 +158,11 @@ internal class DocumentView(context: Context) : View(context) {
             canvas.withMatrix(strokeToScreen) {
                 doc.textBoxesOf(page.id).forEach { box -> drawTextBox(this, box) }
                 selection?.takeIf { it.pageId == page.id }?.let { drawSelection(this, it, s, colors) }
+                highlight?.takeIf { it.pageId == page.id }?.let { h ->
+                    highlightPaint.color = (colors.accent and 0x00FFFFFF) or 0x33000000
+                    val pad = 6f / s
+                    drawRect(h.bounds.minX - pad, h.bounds.minY - pad, h.bounds.maxX + pad, h.bounds.maxY + pad, highlightPaint)
+                }
             }
         }
         lasso?.let { drawLasso(canvas, it, s, colors) }

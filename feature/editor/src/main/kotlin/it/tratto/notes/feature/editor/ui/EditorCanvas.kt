@@ -3,6 +3,8 @@ package it.tratto.notes.feature.editor.ui
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
@@ -31,7 +33,10 @@ internal fun EditorCanvas(
     state: EditorUiState,
     viewModel: EditorViewModel,
     onVisiblePageChanged: (index: Int, count: Int) -> Unit,
+    focusPage: Int = -1,
+    focusBounds: List<Float>? = null,
 ) {
+    var focused by remember { mutableStateOf(false) }
     val currentOnVisiblePageChanged by rememberUpdatedState(onVisiblePageChanged)
     val listener = remember(viewModel) {
         object : CanvasListener {
@@ -72,6 +77,12 @@ internal fun EditorCanvas(
     AndroidView(
         modifier = Modifier.fillMaxSize(),
         factory = { context -> InkCanvasView(context, listener).also { it.camera = viewModel.camera } },
-        update = { view -> view.render(state.document, pen, colors, state.selection?.let { SelectionBox(it.pageId, it.bounds) }) },
+        update = { view ->
+            view.render(state.document, pen, colors, state.selection?.let { SelectionBox(it.pageId, it.bounds) })
+            if (!focused && focusPage >= 0 && focusBounds != null && state.document.pages.size > focusPage) {
+                focused = true
+                view.focusOn(focusPage, focusBounds)
+            }
+        },
     )
 }

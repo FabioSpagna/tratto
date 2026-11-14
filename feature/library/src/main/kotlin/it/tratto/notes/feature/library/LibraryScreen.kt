@@ -56,6 +56,7 @@ fun LibraryScreen(
     onOpenNotebook: (notebookKey: String) -> Unit,
     onOpenTrash: () -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenSearch: () -> Unit,
     viewModel: LibraryViewModel = hiltViewModel(),
 ) {
     val notebooks by viewModel.notebooks.collectAsStateWithLifecycle()
@@ -68,6 +69,9 @@ fun LibraryScreen(
                 Text(stringResource(R.string.library_title), style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f))
                 OutlinedButton(onClick = { dialog = NotebookDialogMode.Create }, border = BorderStroke(1.dp, colors.ink)) {
                     Text(stringResource(R.string.notebook_new))
+                }
+                IconButton(onClick = onOpenSearch) {
+                    Icon(painterResource(DesignR.drawable.ic_search), stringResource(R.string.search), tint = colors.ink)
                 }
                 IconButton(onClick = onOpenTrash) {
                     Icon(painterResource(DesignR.drawable.ic_trash), stringResource(R.string.trash_title), tint = colors.ink)

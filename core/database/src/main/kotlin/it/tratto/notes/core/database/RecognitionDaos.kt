@@ -19,16 +19,38 @@ interface TextBoxDao {
     @Upsert
     suspend fun upsert(textBox: TextBoxEntity)
 
+    /** Typed text containing [needle] (already LIKE-escaped with '\'), in pages and notebooks not in the trash. */
+    @Query(
+        """SELECT t.*, p.notebook_id AS notebook_id, n.title AS notebook_title, $PAGE_INDEX AS page_index
+           FROM text_boxes t JOIN pages p ON p.id = t.page_id JOIN notebooks n ON n.id = p.notebook_id
+           WHERE t.deleted_at IS NULL AND p.deleted_at IS NULL AND n.deleted_at IS NULL
+             AND t.text LIKE '%' || :needle || '%' ESCAPE '\'
+           ORDER BY n.sort_order, p.sort_order, t.y
+           LIMIT 200""",
+    )
+    suspend fun search(needle: String): List<TextBoxHit>
+
     @Query("UPDATE text_boxes SET deleted_at = :hlc, updated_at = :hlc WHERE id = :id")
     suspend fun markDeleted(id: String, hlc: Long)
 }
 
-/** A search hit: the matching line and where it is. */
+/** A search hit: the matching line and where it is (page_index = position of the page in its notebook). */
 data class SegmentHit(
     @Embedded val segment: RecognizedSegmentEntity,
     @ColumnInfo(name = "notebook_id") val notebookId: String,
     @ColumnInfo(name = "notebook_title") val notebookTitle: String,
+    @ColumnInfo(name = "page_index") val pageIndex: Int,
 )
+
+data class TextBoxHit(
+    @Embedded val textBox: TextBoxEntity,
+    @ColumnInfo(name = "notebook_id") val notebookId: String,
+    @ColumnInfo(name = "notebook_title") val notebookTitle: String,
+    @ColumnInfo(name = "page_index") val pageIndex: Int,
+)
+
+private const val PAGE_INDEX =
+    "(SELECT COUNT(*) FROM pages p2 WHERE p2.notebook_id = p.notebook_id AND p2.deleted_at IS NULL AND p2.sort_order < p.sort_order)"
 
 @Dao
 abstract class RecognitionDao {
@@ -54,7 +76,7 @@ abstract class RecognitionDao {
 
     /** Full-text search ([query] uses FTS4 MATCH syntax) over pages and notebooks not in the trash. */
     @Query(
-        """SELECT s.*, p.notebook_id AS notebook_id, n.title AS notebook_title
+        """SELECT s.*, p.notebook_id AS notebook_id, n.title AS notebook_title, $PAGE_INDEX AS page_index
            FROM segments_fts f
            JOIN recognized_segments s ON s.rowid = f.rowid
            JOIN pages p ON p.id = s.page_id

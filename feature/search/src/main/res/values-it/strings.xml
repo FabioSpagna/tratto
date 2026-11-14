@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="search_hint">Cerca nelle note</string>
+    <string name="search_empty">Nessun risultato.</string>
+    <string name="search_tip">La scrittura a mano si può cercare dopo il riconoscimento (serve il modello della lingua).</string>
+    <string name="search_result_location">%1$s · pagina %2$d</string>
+    <string name="action_back">Indietro</string>
+</resources>

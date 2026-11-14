@@ -1,5 +1,6 @@
 package it.tratto.notes.feature.editor
 
+import android.content.Intent
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.assisted.Assisted
@@ -36,6 +37,8 @@ import it.tratto.notes.feature.editor.tools.EditorTool
 import it.tratto.notes.feature.editor.tools.ToolState
 import it.tratto.notes.feature.editor.tools.restoredFrom
 import it.tratto.notes.feature.editor.tools.toPenSetup
+import it.tratto.notes.core.export.NotebookExporter
+import java.io.File
 import java.util.UUID
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -64,10 +67,16 @@ data class EditorUiState(
     val editingTextBox: TextBox? = null,
     val message: EditorMessage? = null,
     val autoConvert: Boolean = false,
+    /** A file ready to be shared with the Android share sheet. */
+    val share: ShareRequest? = null,
 )
 
+enum class ExportKind { PAGE_PDF, NOTEBOOK_PDF, TEXT }
+
+data class ShareRequest(val path: String, val mimeType: String)
+
 /** Short notices shown to the user (localized in the UI). */
-enum class EditorMessage { NOTHING_RECOGNIZED }
+enum class EditorMessage { NOTHING_RECOGNIZED, EXPORT_FAILED }
 
 /** Strokes selected with the lasso on one page. */
 data class Selection(val pageId: PageId, val strokeIds: Set<StrokeId>, val bounds: Bounds)
@@ -86,6 +95,7 @@ class EditorViewModel @AssistedInject constructor(
     private val indexer: IndexScheduler,
     private val corrector: TextCorrector,
     private val settings: AppSettings,
+    private val exporter: NotebookExporter,
 ) : ViewModel() {
     /** Strokes written since the last automatic conversion, and the text box they would continue. */
     private val autoPending = LinkedHashMap<StrokeId, PageId>()
@@ -393,6 +403,28 @@ class EditorViewModel @AssistedInject constructor(
 
     fun dismissMessage() = _state.update { it.copy(message = null) }
 
+    // --- Export ---
+
+    fun export(kind: ExportKind, pageIndex: Int) {
+        viewModelScope.launch {
+            val request = runCatching {
+                when (kind) {
+                    ExportKind.PAGE_PDF -> {
+                        val page = _state.value.document.pages.getOrNull(pageIndex) ?: return@launch
+                        ShareRequest(exporter.exportPdf(notebookId, listOf(page.id)).path, MIME_PDF)
+                    }
+                    ExportKind.NOTEBOOK_PDF -> ShareRequest(exporter.exportPdf(notebookId).path, MIME_PDF)
+                    ExportKind.TEXT -> ShareRequest(exporter.exportText(notebookId).path, MIME_TEXT)
+                }
+            }.getOrNull()
+            _state.update { if (request == null) it.copy(message = EditorMessage.EXPORT_FAILED) else it.copy(share = request) }
+        }
+    }
+
+    fun shareIntent(request: ShareRequest): Intent = exporter.shareIntent(File(request.path), request.mimeType)
+
+    fun shareStarted() = _state.update { it.copy(share = null) }
+
     /** Changes the pen setup and remembers it for the next time the editor opens. */
     private fun updateTools(transform: (ToolState) -> ToolState) {
         _state.update { it.copy(tools = transform(it.tools)) }
@@ -432,6 +464,8 @@ class EditorViewModel @AssistedInject constructor(
         const val MIN_FONT = 14f
         const val MAX_FONT = 160f
         const val AUTO_CONVERT_DELAY = 1_000L
+        const val MIME_PDF = "application/pdf"
+        const val MIME_TEXT = "text/plain"
         const val LINE_HEIGHT = 1.15f
     }
 

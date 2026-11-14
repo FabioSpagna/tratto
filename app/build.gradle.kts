@@ -37,6 +37,7 @@ dependencies {
     implementation(project(":feature:editor"))
     implementation(project(":feature:library"))
     implementation(project(":feature:settings"))
+    implementation(project(":feature:search"))
     implementation(project(":core:data"))
     implementation(libs.androidx.lifecycle.runtime.compose)
 
