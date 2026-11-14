@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Strumenti -->
+    <string name="tool_fineliner">Fineliner</string>
+    <string name="tool_ballpoint">Penna a sfera</string>
+    <string name="tool_marker">Pennarello</string>
+    <string name="tool_highlighter">Evidenziatore</string>
+    <string name="tool_eraser">Gomma</string>
+    <string name="eraser_whole_stroke">Tratto intero</string>
+    <string name="eraser_partial">Parziale</string>
+    <string name="action_undo">Annulla</string>
+    <string name="action_redo">Ripeti</string>
+    <string name="action_color">Colore: %1$s</string>
+    <string name="action_size">Spessore</string>
+    <string name="size_preset">Spessore %1$d di %2$d</string>
+    <string name="action_collapse_toolbar">Nascondi barra strumenti</string>
+    <string name="action_expand_toolbar">Mostra barra strumenti</string>
+    <string name="action_back">Indietro</string>
+
+    <!-- Editor -->
+    <string name="editor_test_notebook">Quaderno di prova</string>
+    <string name="editor_page_indicator">Pagina %1$d di %2$d</string>
+
+    <!-- Colori dell'inchiostro -->
+    <string name="color_black">Nero</string>
+    <string name="color_graphite">Grigio grafite</string>
+    <string name="color_blue">Blu</string>
+    <string name="color_red">Rosso</string>
+    <string name="color_green">Verde</string>
+    <string name="color_orange">Arancio</string>
+    <string name="color_purple">Viola</string>
+    <string name="color_brown">Marrone</string>
+    <string name="color_yellow">Giallo</string>
+    <string name="color_light_green">Verde chiaro</string>
+    <string name="color_pink">Rosa</string>
+    <string name="color_light_blue">Azzurro</string>
+    <string name="color_custom">Colore personalizzato</string>
+</resources>

@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Tools -->
+    <string name="tool_fineliner">Fineliner</string>
+    <string name="tool_ballpoint">Ballpoint pen</string>
+    <string name="tool_marker">Marker</string>
+    <string name="tool_highlighter">Highlighter</string>
+    <string name="tool_eraser">Eraser</string>
+    <string name="eraser_whole_stroke">Whole stroke</string>
+    <string name="eraser_partial">Partial</string>
+    <string name="action_undo">Undo</string>
+    <string name="action_redo">Redo</string>
+    <string name="action_color">Color: %1$s</string>
+    <string name="action_size">Thickness</string>
+    <string name="size_preset">Thickness %1$d of %2$d</string>
+    <string name="action_collapse_toolbar">Hide toolbar</string>
+    <string name="action_expand_toolbar">Show toolbar</string>
+    <string name="action_back">Back</string>
+
+    <!-- Editor -->
+    <string name="editor_test_notebook">Test notebook</string>
+    <string name="editor_page_indicator">Page %1$d of %2$d</string>
+
+    <!-- Ink colors -->
+    <string name="color_black">Black</string>
+    <string name="color_graphite">Graphite grey</string>
+    <string name="color_blue">Blue</string>
+    <string name="color_red">Red</string>
+    <string name="color_green">Green</string>
+    <string name="color_orange">Orange</string>
+    <string name="color_purple">Purple</string>
+    <string name="color_brown">Brown</string>
+    <string name="color_yellow">Yellow</string>
+    <string name="color_light_green">Light green</string>
+    <string name="color_pink">Pink</string>
+    <string name="color_light_blue">Light blue</string>
+    <string name="color_custom">Custom color</string>
+</resources>

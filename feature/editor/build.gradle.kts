@@ -1,0 +1,27 @@
+plugins {
+    alias(libs.plugins.tratto.android.library)
+    alias(libs.plugins.tratto.android.compose)
+    alias(libs.plugins.tratto.hilt)
+}
+
+android {
+    namespace = "it.tratto.notes.feature.editor"
+}
+
+dependencies {
+    implementation(project(":core:designsystem"))
+    implementation(project(":core:model"))
+    implementation(project(":core:ink-codec"))
+
+    implementation(libs.androidx.ink.authoring)
+    implementation(libs.androidx.ink.brush)
+    implementation(libs.androidx.ink.strokes)
+    implementation(libs.androidx.ink.rendering)
+    implementation(libs.androidx.input.motionprediction)
+
+    implementation(libs.androidx.lifecycle.runtime.compose)
+    implementation(libs.androidx.lifecycle.viewmodel.compose)
+    implementation(libs.androidx.hilt.lifecycle.viewmodel.compose)
+
+    testImplementation(libs.junit)
+}
