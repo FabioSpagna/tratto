@@ -47,14 +47,14 @@ class EditorViewModel @Inject constructor() : ViewModel() {
     var camera: Camera = Camera()
 
     fun addStroke(stroke: Stroke) {
-        val edit = Edit(stroke.pageId, removed = emptyList(), added = listOf(stroke))
+        val placed = stroke.copy(z = _state.value.document.nextZ(stroke.pageId))
+        val edit = Edit(stroke.pageId, removed = emptyList(), added = listOf(placed))
         history.record(edit)
         applyEdit(edit, appendPageIfLast = true)
     }
 
     fun beginErase(pageId: PageId) {
-        val strokes = _state.value.document.strokesOf(pageId)
-        eraseSession = EraseSession(pageId, _state.value.tools.eraserMode, strokes, clock)
+        eraseSession = EraseSession(pageId, _state.value.tools.eraserMode, clock)
     }
 
     /** Erases on the gesture's page with [circle] in page coordinates. */

@@ -21,7 +21,7 @@ class EditorViewModelEdgeCasesTest {
 
         vm.undo()
         assertTrue(vm.state.value.document.strokesOf(pages[1].id).isEmpty())
-        assertEquals(listOf(first), vm.state.value.document.strokesOf(pages[0].id))
+        assertEquals(listOf(first).map { it.id }, vm.state.value.document.strokesOf(pages[0].id).map { it.id })
     }
 
     @Test
@@ -30,7 +30,7 @@ class EditorViewModelEdgeCasesTest {
         vm.addStroke(stroke)
         vm.eraseAt(EraserCircle(20f, 10f, 5f))
         vm.endErase()
-        assertEquals(listOf(stroke), vm.state.value.document.strokesOf(pages[0].id))
+        assertEquals(listOf(stroke).map { it.id }, vm.state.value.document.strokesOf(pages[0].id).map { it.id })
         assertTrue(vm.state.value.canUndo)
     }
 
@@ -64,10 +64,10 @@ class EditorViewModelEdgeCasesTest {
         vm.beginErase(pages[0].id)
         vm.eraseAt(EraserCircle(50f, 50f, 3f))
         vm.endErase()
-        assertEquals(listOf(a, c), vm.state.value.document.strokesOf(pages[0].id))
+        assertEquals(listOf(a, c).map { it.id }, vm.state.value.document.strokesOf(pages[0].id).map { it.id })
 
         vm.undo()
-        assertEquals("undo must put the stroke back in its stacking position", listOf(a, b, c), vm.state.value.document.strokesOf(pages[0].id))
+        assertEquals("undo must put the stroke back in its stacking position", listOf(a, b, c).map { it.id }, vm.state.value.document.strokesOf(pages[0].id).map { it.id })
     }
 
     @Test
@@ -98,7 +98,7 @@ class EditorViewModelEdgeCasesTest {
         assertEquals(2, erased.size)
 
         vm.undo()
-        assertEquals(listOf(original), vm.state.value.document.strokesOf(pages[0].id))
+        assertEquals(listOf(original).map { it.id }, vm.state.value.document.strokesOf(pages[0].id).map { it.id })
         vm.redo()
         assertEquals(erased, vm.state.value.document.strokesOf(pages[0].id))
     }

@@ -17,7 +17,7 @@ class EditorViewModelTest {
     fun addStroke_thenUndoRedo() {
         val stroke = line(firstPage, 0f, 50f, 10f)
         vm.addStroke(stroke)
-        assertEquals(listOf(stroke), vm.state.value.document.strokesOf(firstPage))
+        assertEquals(listOf(stroke).map { it.id }, vm.state.value.document.strokesOf(firstPage).map { it.id })
         assertTrue(vm.state.value.canUndo)
 
         vm.undo()
@@ -25,7 +25,7 @@ class EditorViewModelTest {
         assertTrue(vm.state.value.canRedo)
 
         vm.redo()
-        assertEquals(listOf(stroke), vm.state.value.document.strokesOf(firstPage))
+        assertEquals(listOf(stroke).map { it.id }, vm.state.value.document.strokesOf(firstPage).map { it.id })
     }
 
     @Test

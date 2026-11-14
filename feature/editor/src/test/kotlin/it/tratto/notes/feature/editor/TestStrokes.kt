@@ -7,7 +7,7 @@ import it.tratto.notes.core.model.StrokePoints
 import it.tratto.notes.core.model.ToolType
 
 /** Horizontal line on [pageId] from (x0, y) to (x1, y), sampled every 10 units. */
-fun line(pageId: PageId, x0: Float, x1: Float, y: Float, tool: ToolType = ToolType.BALLPOINT, size: Float = 2f): Stroke {
+fun line(pageId: PageId, x0: Float, x1: Float, y: Float, tool: ToolType = ToolType.BALLPOINT, size: Float = 2f, z: Double = 0.0): Stroke {
     val n = ((x1 - x0) / 10f).toInt() + 1
     return Stroke(
         id = StrokeId.new(),
@@ -22,5 +22,6 @@ fun line(pageId: PageId, x0: Float, x1: Float, y: Float, tool: ToolType = ToolTy
             pressures = FloatArray(n) { 0.5f },
         ),
         createdAtMillis = 0L,
+        z = z,
     )
 }
