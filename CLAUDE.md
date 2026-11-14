@@ -1,7 +1,10 @@
 # Tratto – handwritten notes for Android tablets
 
-Native Android app for handwritten notes with stylus, offline handwriting recognition (Italian first,
-then English). Target device: Lenovo Yoga Tab (Pro/Plus) + Lenovo Tab Pen Pro (pressure, tilt, side buttons).
+Native Android app for handwritten notes with stylus, offline handwriting recognition, voice notes with local
+transcription and optional sync to the user's own cloud/NAS. **Multilingual** app: UI, handwriting recognition and
+transcription (Italian and English first, more languages by adding resources/models).
+Target device: Lenovo Yoga Tab Plus **TB710FU** (Android 16, Snapdragon 8 Gen 3, 8 GB) + Lenovo Tab Pen Pro
+(pressure, tilt, side buttons).
 Package: `it.tratto.notes`. Developed in VS Code; build and install from the command line (PowerShell on Windows).
 
 ## Stack (stable versions only — pinned in `gradle/libs.versions.toml`)
@@ -9,8 +12,13 @@ Package: `it.tratto.notes`. Developed in VS Code; build and install from the com
 - Jetpack Compose (BOM 2026.09.00), Material 3, tablet-first layouts (landscape + portrait)
 - Ink: `androidx.ink` 1.0.0 (InProgressStrokesView, front-buffered rendering via `androidx.graphics` 1.0.4),
   `androidx.input:input-motionprediction` 1.0.1
-- Recognition: Google ML Kit Digital Ink Recognition 19.0.0, model `it` downloaded on user confirmation
-- Persistence: Room 2.8.5 with exported schema; strokes stored with our own compact binary codec
+- Recognition: Google ML Kit Digital Ink Recognition 19.0.0, one model per language (`it`, `en`, …) downloaded on
+  user confirmation
+- Voice (phase 7): whisper.cpp (MIT) via NDK/JNI, multilingual quantized model downloaded on confirmation — `docs/VOICE-NOTES.md`
+- Sync (phase 6): own file-based sync engine over SAF folders (Google Drive, OneDrive, Dropbox, Synology Drive apps)
+  and WebDAV (Synology NAS, Nextcloud, …) — `docs/SYNC.md`
+- Persistence: Room 2.8.5 with exported schema; strokes stored with our own compact binary codec; **sync-ready model**
+  (UUID v7 ids, HLC timestamps, tombstones, outbox) from phase 2
 - DI: Hilt 2.60.1 · Async: Coroutines/Flow 1.11.0
 - Tests: JUnit 4, Turbine, Robolectric, androidx.test instrumented tests for Room
 - minSdk 31, compile/target SDK = latest stable
@@ -32,7 +40,9 @@ Dependency rule: `feature:* → core:data → core:database / core:model`. Featu
 | `feature:library` | Notebook library, trash | 2 |
 | `core:recognition` | `HandwritingRecognizer` + ML Kit implementation | 3 |
 | `feature:search`, `core:export` | FTS search, PDF/text export | 4 |
-| `feature:settings` | Settings, pen buttons, backup, onboarding | 5 |
+| `feature:settings` | Settings, pen buttons, language, backup, onboarding | 5 |
+| `core:sync` | Sync engine (outbox → per-device logs, merge), SAF + WebDAV transports | 6 |
+| `core:transcription`, `feature:voice` | whisper.cpp JNI, `SpeechTranscriber`, recording UI | 7 |
 
 Modules are created only in the phase that uses them (no empty modules).
 
@@ -57,20 +67,30 @@ adb logcat --pid=$(adb shell pidof it.tratto.notes)
 Skills wrap these: `android-build`, `device-check`, `ink-performance`, `phase-complete`.
 
 ## Conventions
-- Code, identifiers and comments in **English**. UI text in **Italian** in `res/values/strings.xml`;
-  no hardcoded user-visible strings.
+- Code, identifiers and comments in **English**.
+- **Multilingual UI**: no hardcoded user-visible strings. `res/values/strings.xml` = **English** (fallback),
+  `res/values-it/strings.xml` = **Italian**; every new string goes in **both** (lint `MissingTranslation` must stay clean).
+  Plurals via `<plurals>`, dates/numbers formatted with the current locale, no string concatenation for sentences.
+  Per-app language via `generateLocaleConfig` (Android 13+ app language setting).
+- Recognition and transcription are per-language too: the user chooses languages; models download on confirmation.
 - Small functions, no dead code, no deprecated APIs when a stable alternative exists.
 - No heavy work on the main thread (I/O, recognition, serialization). StrictMode on in debug.
-- Survive rotation and process death without data loss; user-visible errors in Italian.
-- Fully offline, no analytics, free and maintained libraries only.
+- Survive rotation and process death without data loss; user-visible errors localized and understandable.
+- **Offline-first**: everything works without network. Network only for (a) model downloads after user confirmation
+  (ML Kit, Whisper) and (b) sync to destinations the user configures. No analytics, no own servers,
+  free and maintained libraries only.
+- **Sync-ready data**: UUID v7 ids, HLC `createdAt/updatedAt`, `deletedAt` tombstones, outbox written in the same
+  transaction, strokes immutable (insert + soft delete only). See `docs/SYNC.md`.
+- **Device**: never wake the tablet from standby or change its settings (rotation, night mode, uninstall) without
+  asking the user first. Check `adb shell dumpsys power` (`mWakefulness=Awake`) before device steps.
 - Room: every schema change → version bump + exported schema + migration + migration test
   (skill `room-migration`). Never `fallbackToDestructiveMigration`.
 - Git: one branch per phase (`phase/<n>-<name>`), small descriptive commits, merge to `main` only after
   the user's OK.
 
 ## Subagents (`.claude/agents/`)
-android-architect (read-only planning), ink-engineer, recognition-engineer, data-engineer, ui-designer,
-qa-reviewer (tests only; reports production issues with file:line).
+android-architect (read-only planning), ink-engineer, recognition-engineer (handwriting + speech transcription),
+data-engineer, sync-engineer, ui-designer, qa-reviewer (tests only; reports production issues with file:line).
 Rules: parallel work only for research/analysis/review; code is written one module at a time; two agents
 never touch the same files; every phase goes through qa-reviewer before the user's approval.
 
@@ -82,7 +102,11 @@ never touch the same files; every phase goes through qa-reviewer before the user
 | 2 | Notebooks and saving | ⬜ |
 | 3 | Handwriting recognition | ⬜ |
 | 4 | Search and export | ⬜ |
-| 5 | Polish (pen buttons, dark theme, backup, onboarding, icon) | ⬜ |
+| 5 | Polish (pen buttons, dark theme, language setting, backup, onboarding, icon) | ⬜ |
+| 6 | Sync: SAF folder (Drive, OneDrive, Dropbox, Synology Drive) + WebDAV — starts with a provider spike | ⬜ |
+| 7 | Voice notes with local Whisper transcription, search in transcripts | ⬜ |
+
+Future (not planned yet): PDF annotation, images, formulas, automatic shapes.
 
 ## Decision log
 | Date | Decision | Why |
@@ -99,3 +123,9 @@ never touch the same files; every phase goes through qa-reviewer before the user
 | 2026-11-14 | `dataExtractionRules`: cloud backup excluded, device-to-device transfer allowed | No data to Google Drive (offline/privacy); moving to a new tablet still works; local backup file comes in phase 5 |
 | 2026-11-14 | Bundled variable fonts Inter + Source Serif 4 (OFL, licenses in `core/designsystem/src/main/assets/licenses`) | Offline, two weights via font variation |
 | 2026-11-14 | `core:model` postponed to phase 1 | Nothing to put in it yet (no empty modules) |
+| 2026-11-14 | Multilingual app: English fallback in `values/`, Italian in `values-it/`, per-app language | User requirement: the whole app must be multilingual |
+| 2026-11-14 | Sync = own file-based engine over SAF folder + WebDAV, phase 6 (`docs/SYNC.md`) | User choice: covers Google Drive, OneDrive, Dropbox, Synology Drive, NAS without proprietary SDKs or OAuth registrations |
+| 2026-11-14 | "Fully offline" relaxed to "offline-first" | Sync and model downloads need network, only when the user configures/confirms them |
+| 2026-11-14 | Voice notes with local whisper.cpp transcription, phase 7 (`docs/VOICE-NOTES.md`) | User choice: most accurate multilingual offline engine; audio never leaves the device |
+| 2026-11-14 | Sync-ready data model from phase 2 (UUID v7, HLC, tombstones, outbox, immutable strokes) | Avoids heavy migrations when sync arrives |
+| 2026-11-14 | Test device Lenovo TB710FU, Android 16: ZUI relaunches the activity several times at launch | UI tests wait with `waitForText` tolerant to missing Compose hierarchy |

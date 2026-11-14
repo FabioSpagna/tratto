@@ -18,6 +18,11 @@ android {
         buildConfig = true
     }
 
+    // Per-app language (Android 13+ settings): locales generated from the values-<lang> folders.
+    androidResources {
+        generateLocaleConfig = true
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true

@@ -15,13 +15,14 @@ Never add other network calls.
   `val modelState: StateFlow<ModelState>`. The ML Kit class is an internal implementation bound with Hilt.
 
 ## 2. Model management
-1. Language tags: `it` first, `en` later. Resolve with `DigitalInkRecognitionModelIdentifier.fromLanguageTag`;
+1. Multilingual: one model per language the user enables (`it` and `en` first, any other supported tag later).
+   Resolve with `DigitalInkRecognitionModelIdentifier.fromLanguageTag`;
    handle `null` (unsupported) explicitly.
 2. Check with `RemoteModelManager.isModelDownloaded(model)` at startup → `ModelState.Absent | Ready`.
 3. **Download only after explicit user confirmation** (dialog with model size ~20 MB and "requires network").
    Use `DownloadConditions.Builder().build()` (Wi-Fi requirement configurable later in settings).
-4. No network: map the failure to `ModelState.Error(reason = NoNetwork)` and show an Italian message with a
-   "Riprova" action; never retry in a tight loop.
+4. No network: map the failure to `ModelState.Error(reason = NoNetwork)` and show a localized message (string resources in English + Italian)
+   with a retry action; never retry in a tight loop.
 5. Expose `Downloading` while the task is running; survive rotation (state lives in a singleton, not the UI).
 
 ## 3. Recognition

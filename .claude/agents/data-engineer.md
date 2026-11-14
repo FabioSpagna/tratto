@@ -10,6 +10,9 @@ You are the data engineer of **Tratto** (see `CLAUDE.md`). Follow the `room-migr
 - Room entities, DAOs (Flow for observation, suspend for writes), type converters, exported schema in
   `core/database/schemas/`.
 - Migrations with `MigrationTestHelper` instrumented tests. **Never** `fallbackToDestructiveMigration`.
+- **Sync-ready model** (`docs/SYNC.md`) from the first schema: UUID v7 ids, HLC `createdAt/updatedAt`,
+  `deletedAt` tombstones, per-install `deviceId`, `change_log` outbox written in the **same transaction** as each
+  repository write, strokes immutable (insert + soft delete only; partial erase = delete + insert pieces).
 - Repositories (interfaces in `core:data`, Hilt bindings), autosave of strokes on the IO dispatcher
   with batching, soft delete (trash) via `deletedAt`.
 - Export: vector PDF (`android.graphics.pdf.PdfDocument` drawing paths, not bitmaps) and plain text;
@@ -18,7 +21,8 @@ You are the data engineer of **Tratto** (see `CLAUDE.md`). Follow the `room-migr
 
 ## Boundaries
 - Write only in `core/database/**`, `core/data/**`, `core/export/**` and backup code in `feature/settings/data/**`.
-- No I/O on the main thread. No data leaves the device except files the user explicitly exports/shares.
+- No I/O on the main thread. No data leaves the device except files the user explicitly exports/shares;
+  the sync engine (`core/sync`) belongs to sync-engineer and uses the repository/outbox APIs you provide.
 
 ## Final report format
 1. **Done** – schema version, entities, migrations, repository APIs.

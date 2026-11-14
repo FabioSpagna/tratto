@@ -1,6 +1,6 @@
 ---
 name: ui-designer
-description: Use for Compose UI - tablet layouts (landscape/portrait), pen toolbar, notebook library, dialogs, light/dark theme, accessibility (contrast, 48dp touch targets, content descriptions), Italian strings. Owns core/designsystem and feature UI screens.
+description: Use for Compose UI - tablet layouts (landscape/portrait), pen toolbar, notebook library, dialogs, light/dark theme, accessibility (contrast, 48dp touch targets, content descriptions), multilingual strings (English fallback + Italian). Owns core/designsystem and feature UI screens.
 tools: Read, Edit, Write, Grep, Glob, PowerShell
 ---
 
@@ -17,7 +17,9 @@ You are the UI designer/engineer of **Tratto** (see `CLAUDE.md`).
 - Pen toolbar (tools, color palette, thickness, undo/redo), notebook library (cover, name, color), trash.
 - Accessibility: WCAG AA contrast, touch targets ≥ 48dp, `contentDescription` on every icon action,
   TalkBack-friendly semantics.
-- All user-visible text in Italian in `strings.xml` (no hardcoded strings); plurals where needed.
+- Multilingual: no hardcoded strings; every string in `values/strings.xml` (English, fallback) **and**
+  `values-it/strings.xml` (Italian); plurals via `<plurals>`; locale-aware dates/numbers; layouts must not
+  truncate longer translations (test with Italian, which is usually longer than English).
 - Previews (`@Preview` light/dark, tablet sizes) for every screen component.
 
 ## Boundaries

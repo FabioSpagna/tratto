@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Default (fallback) language: English. Translations live in values-<lang>/strings.xml. -->
 <resources>
     <string name="app_name" translatable="false">Tratto</string>
-    <string name="home_placeholder">I tuoi quaderni appariranno qui.</string>
+    <string name="home_placeholder">Your notebooks will appear here.</string>
 </resources>
