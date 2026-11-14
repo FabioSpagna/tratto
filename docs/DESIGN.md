@@ -67,21 +67,25 @@ Bianco, righe, quadretti (5mm), puntini, righe per scrittura musicale opzionale 
 Linee in `hairline`, molto leggere, mai in competizione con l'inchiostro.
 
 ## Strumenti di scrittura (con pressione)
-Basati su `androidx.ink` (StockBrushes dove bastano, `BrushFamily` personalizzate dove servono).
-Se un comportamento non è ottenibile con l'API stabile, l'ink-engineer si ferma e propone alternative.
+Basati **solo sui pennelli stabili** di `androidx.ink` (`StockBrushes`): nessuna API sperimentale
+(decisione utente, vedi "Eccezioni decise"). Se un comportamento non è ottenibile con l'API stabile,
+l'ink-engineer si ferma e propone alternative.
 
-| Strumento | Pressione | Inclinazione | Note |
+| Strumento | Pennello stabile | Pressione | Note |
 |---|---|---|---|
-| Fineliner | nessuna (spessore costante) | – | Scrittura pulita, preferita per il riconoscimento |
-| Penna a sfera | leggera su spessore | – | Default per gli appunti |
-| Pennarello | media su spessore | – | Bordi pieni |
-| Pennello | forte su spessore | su forma del tratto | Disegno espressivo |
-| Matita | su opacità | su larghezza (punta di lato = tratto largo) | Texture granulosa leggera |
-| Calligrafica | media | angolo della punta fisso | Pieni e filetti |
-| Evidenziatore | nessuna | – | Semitrasparente, disegnato **sotto** l'inchiostro |
+| Fineliner | `marker`, spessore sottile | nessuna (spessore costante) | Scrittura pulita, preferita per il riconoscimento |
+| Penna a sfera | `pressurePen` | su spessore | Default per gli appunti |
+| Pennarello | `marker`, spessore largo | nessuna | Bordi pieni |
+| Evidenziatore | `highlighter` | nessuna | Semitrasparente, disegnato **sotto** l'inchiostro |
 | Gomma | – | – | Tratto intero o parziale; il tasto gomma della penna, se presente, la attiva |
 
-- **Curva di pressione** regolabile nelle impostazioni (morbida / normale / dura) con anteprima.
+**Rinviati** finché l'API dei pennelli personalizzati non diventa stabile: pennello (pressione forte + inclinazione),
+matita (pressione su opacità, inclinazione su larghezza), calligrafica (angolo della punta).
+Pressione e inclinazione vengono comunque **sempre salvate** con ogni punto, così questi strumenti potranno anche
+ri-disegnare i tratti esistenti quando arriveranno.
+
+- **Curva di pressione** regolabile nelle impostazioni (morbida / normale / dura) con anteprima: applicata alla
+  pressione in ingresso prima di passarla a Ink (nessuna API sperimentale); il database conserva la pressione grezza.
 - **Spessori**: 5 preset per strumento + regolazione fine.
 - Ogni strumento ricorda il proprio ultimo colore e spessore.
 
@@ -110,4 +114,6 @@ variabile che forma una "t" corsiva in blu inchiostro `#1E3A8A`. Livello monochr
 Dettagli tecnici nella skill `app-icon`.
 
 ## Eccezioni decise
-_(nessuna)_
+| Data | Eccezione | Motivo |
+|---|---|---|
+| 2026-11-14 | Strumenti limitati ai pennelli stabili di androidx.ink 1.0.0 (fineliner, sfera, pennarello, evidenziatore); pennello, matita e calligrafica rinviati | I pennelli personalizzati sono `@ExperimentalInkCustomBrushApi` in 1.0.0 e anche in 1.1.0-alpha11; l'utente preferisce zero API sperimentali |

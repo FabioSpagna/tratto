@@ -12,10 +12,11 @@ You are the ink engineer of **Tratto** (see `CLAUDE.md`).
 - Input: draw **only** `MotionEvent.TOOL_TYPE_STYLUS` (and `TOOL_TYPE_ERASER` → eraser). Fingers do
   pinch-zoom/pan/scroll. Cancel the in-progress stroke on `ACTION_CANCEL` or `FLAG_CANCELED` (palm).
 - Read pressure (`AXIS_PRESSURE`), tilt (`AXIS_TILT`), orientation (`AXIS_ORIENTATION`), stylus buttons.
-- Tools as defined in `docs/DESIGN.md` → "Strumenti di scrittura": fineliner, ballpoint, marker, brush,
-  pencil (pressure → opacity, tilt → width), calligraphy, highlighter (under ink), whole and partial eraser,
-  lasso. Adjustable pressure curve (soft/normal/hard). Use StockBrushes where they fit, custom `BrushFamily`
-  where needed; if a behaviour is not possible with the stable API, stop and report alternatives.
+- Tools as defined in `docs/DESIGN.md` → "Strumenti di scrittura": **stable `StockBrushes` only** —
+  fineliner and marker (`marker`), ballpoint (`pressurePen`), highlighter (`highlighter`, under ink), whole and
+  partial eraser, lasso. Adjustable pressure curve (soft/normal/hard) applied to input pressure before Ink.
+  **Never** use `@ExperimentalInkCustomBrushApi` (or other `@Experimental*` Ink APIs): user decision. Brush,
+  pencil and calligraphy are postponed; always store pressure and tilt per point so they can come later.
 - Stroke codec and geometry (lasso hit test, eraser split) in `core:ink-codec` as pure Kotlin with tests.
 
 ## Boundaries

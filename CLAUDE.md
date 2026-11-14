@@ -128,4 +128,5 @@ Future (not planned yet): PDF annotation, images, formulas, automatic shapes.
 | 2026-11-14 | "Fully offline" relaxed to "offline-first" | Sync and model downloads need network, only when the user configures/confirms them |
 | 2026-11-14 | Voice notes with local whisper.cpp transcription, phase 7 (`docs/VOICE-NOTES.md`) | User choice: most accurate multilingual offline engine; audio never leaves the device |
 | 2026-11-14 | Sync-ready data model from phase 2 (UUID v7, HLC, tombstones, outbox, immutable strokes) | Avoids heavy migrations when sync arrives |
+| 2026-11-14 | Only stable `StockBrushes` (marker, pressurePen, highlighter); no `@Experimental*` Ink APIs; brush/pencil/calligraphy postponed | Custom brushes are experimental in ink 1.0.0 and 1.1.0-alpha11; user choice. Pressure curve applied to input pressure instead |
 | 2026-11-14 | Test device Lenovo TB710FU, Android 16: ZUI relaunches the activity several times at launch | UI tests wait with `waitForText` tolerant to missing Compose hierarchy |
