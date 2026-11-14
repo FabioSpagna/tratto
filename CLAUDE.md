@@ -1,0 +1,87 @@
+# Tratto – handwritten notes for Android tablets
+
+Native Android app for handwritten notes with stylus, offline handwriting recognition (Italian first,
+then English). Target device: Lenovo Yoga Tab (Pro/Plus) + Lenovo Tab Pen Pro (pressure, tilt, side buttons).
+Package: `it.tratto.notes`. Developed in VS Code; build and install from the command line (PowerShell on Windows).
+
+## Stack (stable versions only — pinned in `gradle/libs.versions.toml`)
+- Kotlin 2.4.21, KSP 2.3.14, AGP 9.5.1 (built-in Kotlin), Gradle wrapper
+- Jetpack Compose (BOM 2026.09.00), Material 3, tablet-first layouts (landscape + portrait)
+- Ink: `androidx.ink` 1.0.0 (InProgressStrokesView, front-buffered rendering via `androidx.graphics` 1.0.4),
+  `androidx.input:input-motionprediction` 1.0.1
+- Recognition: Google ML Kit Digital Ink Recognition 19.0.0, model `it` downloaded on user confirmation
+- Persistence: Room 2.8.5 with exported schema; strokes stored with our own compact binary codec
+- DI: Hilt 2.60.1 · Async: Coroutines/Flow 1.11.0
+- Tests: JUnit 4, Turbine, Robolectric, androidx.test instrumented tests for Room
+- minSdk 31, compile/target SDK = latest stable
+
+## Architecture
+MVVM + repositories, feature modules, convention plugins in `build-logic/`.
+Dependency rule: `feature:* → core:data → core:database / core:model`. Features never depend on each other.
+`core:model` and `core:ink-codec` are pure JVM (no Android) so their tests run on the JVM.
+
+| Module | Content | Phase |
+|---|---|---|
+| `app` | MainActivity, NavHost, `@HiltAndroidApp` | 0 |
+| `build-logic/convention` | Gradle convention plugins | 0 |
+| `core:designsystem` | M3 theme, brand colors, shared components | 0 |
+| `core:model` | Domain models (pure Kotlin) | 0 |
+| `core:ink-codec` | Stroke binary codec, lasso/eraser geometry (pure Kotlin) | 1 |
+| `feature:editor` | Canvas, pen toolbar, undo/redo | 1 |
+| `core:database`, `core:data` | Room, repositories, autosave | 2 |
+| `feature:library` | Notebook library, trash | 2 |
+| `core:recognition` | `HandwritingRecognizer` + ML Kit implementation | 3 |
+| `feature:search`, `core:export` | FTS search, PDF/text export | 4 |
+| `feature:settings` | Settings, pen buttons, backup, onboarding | 5 |
+
+Modules are created only in the phase that uses them (no empty modules).
+
+## Commands (PowerShell, from repo root)
+```powershell
+./gradlew assembleDebug                      # build
+./gradlew testDebugUnitTest                  # JVM unit tests (all modules)
+./gradlew connectedDebugAndroidTest          # instrumented tests (tablet connected)
+./gradlew lint                               # Android lint
+adb devices -l                               # check tablet
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+adb shell am start -n it.tratto.notes/.MainActivity
+adb logcat --pid=$(adb shell pidof it.tratto.notes)
+```
+Skills wrap these: `android-build`, `device-check`, `ink-performance`, `phase-complete`.
+
+## Conventions
+- Code, identifiers and comments in **English**. UI text in **Italian** in `res/values/strings.xml`;
+  no hardcoded user-visible strings.
+- Small functions, no dead code, no deprecated APIs when a stable alternative exists.
+- No heavy work on the main thread (I/O, recognition, serialization). StrictMode on in debug.
+- Survive rotation and process death without data loss; user-visible errors in Italian.
+- Fully offline, no analytics, free and maintained libraries only.
+- Room: every schema change → version bump + exported schema + migration + migration test
+  (skill `room-migration`). Never `fallbackToDestructiveMigration`.
+- Git: one branch per phase (`phase/<n>-<name>`), small descriptive commits, merge to `main` only after
+  the user's OK.
+
+## Subagents (`.claude/agents/`)
+android-architect (read-only planning), ink-engineer, recognition-engineer, data-engineer, ui-designer,
+qa-reviewer (tests only; reports production issues with file:line).
+Rules: parallel work only for research/analysis/review; code is written one module at a time; two agents
+never touch the same files; every phase goes through qa-reviewer before the user's approval.
+
+## Phase status
+| Phase | Scope | Status |
+|---|---|---|
+| 0 | Environment, skeleton, CLAUDE.md, agents, skills | 🟡 in progress |
+| 1 | Writing canvas | ⬜ |
+| 2 | Notebooks and saving | ⬜ |
+| 3 | Handwriting recognition | ⬜ |
+| 4 | Search and export | ⬜ |
+| 5 | Polish (pen buttons, dark theme, backup, onboarding, icon) | ⬜ |
+
+## Decision log
+| Date | Decision | Why |
+|---|---|---|
+| 2026-11-14 | ML Kit Digital Ink accepted despite Google usage telemetry | Only free, offline, good-quality recognizer for Italian; isolated behind `HandwritingRecognizer` so it can be replaced |
+| 2026-11-14 | Own versioned stroke codec (delta + varint), not `ink-storage` | DB format independent from library internals; export/recognition read points without Ink |
+| 2026-11-14 | Vertical continuous scroll of A4 pages (1000×1414 logical units) | User choice; natural with pinch zoom/pan |
+| 2026-11-14 | minSdk 31 | Target tablet runs Android 13+; avoids compat code |
+| 2026-11-14 | Modules created per phase | No empty/dead modules |
