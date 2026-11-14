@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_title">Impostazioni</string>
+    <string name="settings_paper">Sfondo</string>
+    <string name="settings_paper_system">Come il sistema</string>
+    <string name="settings_paper_light">Bianco</string>
+    <string name="settings_paper_dark">Nero (inchiostro chiaro)</string>
+    <string name="settings_paper_hint">I colori dell\'inchiostro non vengono mai modificati: sulla carta nera l\'inchiostro nero è mostrato chiaro.</string>
+    <string name="action_back">Indietro</string>
+    <string name="settings_auto_convert">Scrittura → testo automatica</string>
+    <string name="settings_auto_convert_hint">Un attimo dopo che smetti di scrivere, la scrittura diventa testo corretto. Annulla la riporta indietro.</string>
+</resources>

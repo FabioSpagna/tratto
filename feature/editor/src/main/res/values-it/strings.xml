@@ -44,4 +44,21 @@
     <string name="page_move_up">Sposta pagina su</string>
     <string name="page_move_down">Sposta pagina giù</string>
     <string name="page_delete">Elimina pagina</string>
+    <string name="tool_lasso">Lazo (seleziona)</string>
+    <string name="selection_convert">Converti in testo</string>
+    <string name="selection_delete">Elimina</string>
+    <string name="selection_cancel">Annulla</string>
+    <string name="model_downloading">Download…</string>
+    <string name="model_absent">Riconoscimento spento</string>
+    <string name="model_failed">Riconoscimento non disponibile</string>
+    <string name="model_download_title">Scaricare il modello di scrittura?</string>
+    <string name="model_download_message">Per riconoscere la scrittura in %1$s, Tratto deve scaricare da Google un modello della lingua (circa 20 MB). Dopo funziona anche senza rete.</string>
+    <string name="model_download_confirm">Scarica</string>
+    <string name="conversion_copy">Copia</string>
+    <string name="textbox_title">Modifica testo</string>
+    <string name="textbox_delete">Elimina</string>
+    <string name="action_save">Salva</string>
+    <string name="action_cancel">Annulla</string>
+    <string name="message_nothing_recognized">Non è stato riconosciuto alcun testo. Prova a selezionare di nuovo la scrittura.</string>
+    <string name="auto_convert">Testo automatico</string>
 </resources>

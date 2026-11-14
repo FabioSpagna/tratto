@@ -1,0 +1,18 @@
+plugins {
+    alias(libs.plugins.tratto.android.library)
+    alias(libs.plugins.tratto.hilt)
+}
+
+android {
+    namespace = "it.tratto.notes.core.recognition"
+}
+
+dependencies {
+    api(project(":core:model"))
+    implementation(project(":core:ink-codec"))
+    implementation(project(":core:data"))
+    implementation(libs.mlkit.digital.ink)
+    implementation(libs.kotlinx.coroutines.play.services)
+
+    testImplementation(libs.junit)
+}

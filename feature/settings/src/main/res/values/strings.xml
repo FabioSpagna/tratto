@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_title">Settings</string>
+    <string name="settings_paper">Paper</string>
+    <string name="settings_paper_system">Same as system</string>
+    <string name="settings_paper_light">White</string>
+    <string name="settings_paper_dark">Black (light ink)</string>
+    <string name="settings_paper_hint">Ink colors are never changed: on black paper, black ink is shown light.</string>
+    <string name="action_back">Back</string>
+    <string name="settings_auto_convert">Automatic handwriting to text</string>
+    <string name="settings_auto_convert_hint">A moment after you stop writing, the handwriting becomes corrected text. Undo brings it back.</string>
+</resources>

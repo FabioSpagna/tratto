@@ -19,6 +19,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import it.tratto.notes.feature.editor.canvas.InkAdapter
@@ -56,6 +58,7 @@ internal fun EditorToolbar(
     onUndo: () -> Unit,
     onRedo: () -> Unit,
     onCollapse: () -> Unit,
+    onAnchor: (ToolbarPanel, Float) -> Unit,
 ) {
     val colors = TrattoTheme.colors
     Column(
@@ -80,10 +83,17 @@ internal fun EditorToolbar(
             label = stringResource(R.string.tool_eraser),
             selected = tools.tool == EditorTool.Eraser,
             onClick = { onSelectTool(EditorTool.Eraser) },
+            modifier = Modifier.anchor(ToolbarPanel.ERASER, onAnchor),
+        )
+        ToolButton(
+            icon = R.drawable.ic_tool_lasso,
+            label = stringResource(R.string.tool_lasso),
+            selected = tools.tool == EditorTool.Lasso,
+            onClick = { onSelectTool(EditorTool.Lasso) },
         )
         ToolbarDivider()
-        ColorButton(tools, selected = openPanel == ToolbarPanel.COLOR, onClick = { onTogglePanel(ToolbarPanel.COLOR) })
-        SizeButton(tools, selected = openPanel == ToolbarPanel.SIZE, onClick = { onTogglePanel(ToolbarPanel.SIZE) })
+        ColorButton(tools, selected = openPanel == ToolbarPanel.COLOR, onClick = { onTogglePanel(ToolbarPanel.COLOR) }, modifier = Modifier.anchor(ToolbarPanel.COLOR, onAnchor))
+        SizeButton(tools, selected = openPanel == ToolbarPanel.SIZE, onClick = { onTogglePanel(ToolbarPanel.SIZE) }, modifier = Modifier.anchor(ToolbarPanel.SIZE, onAnchor))
         ToolbarDivider()
         ActionButton(R.drawable.ic_undo, stringResource(R.string.action_undo), enabled = canUndo, onClick = onUndo)
         ActionButton(R.drawable.ic_redo, stringResource(R.string.action_redo), enabled = canRedo, onClick = onRedo)
@@ -108,10 +118,10 @@ internal fun ExpandToolbarButton(onClick: () -> Unit) {
 
 /** Active state = small ink square with paper icon (inversion), never a color. */
 @Composable
-private fun ToolButton(@DrawableRes icon: Int, label: String, selected: Boolean, onClick: () -> Unit) {
+private fun ToolButton(@DrawableRes icon: Int, label: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val colors = TrattoTheme.colors
     Box(
-        modifier = Modifier
+        modifier = modifier
             .size(48.dp)
             .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
             .semantics { contentDescription = label },
@@ -138,13 +148,13 @@ private fun ActionButton(@DrawableRes icon: Int, label: String, enabled: Boolean
 }
 
 @Composable
-private fun ColorButton(tools: ToolState, selected: Boolean, onClick: () -> Unit) {
+private fun ColorButton(tools: ToolState, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val argb = tools.settingOf(tools.drawType).colorArgb
     val name = InkPalette.nameOf(argb)?.let { stringResource(it) } ?: stringResource(R.string.color_custom)
     val description = stringResource(R.string.action_color, name)
     val colors = TrattoTheme.colors
     Box(
-        modifier = Modifier
+        modifier = modifier
             .size(48.dp)
             .selectable(selected = selected, role = Role.Button, onClick = onClick)
             .semantics { contentDescription = description },
@@ -161,12 +171,12 @@ private fun ColorButton(tools: ToolState, selected: Boolean, onClick: () -> Unit
 }
 
 @Composable
-private fun SizeButton(tools: ToolState, selected: Boolean, onClick: () -> Unit) {
+private fun SizeButton(tools: ToolState, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val index = tools.settingOf(tools.drawType).sizeIndex
     val colors = TrattoTheme.colors
     val label = stringResource(R.string.action_size)
     Box(
-        modifier = Modifier
+        modifier = modifier
             .size(48.dp)
             .selectable(selected = selected, role = Role.Button, onClick = onClick)
             .semantics { contentDescription = label },
@@ -195,6 +205,10 @@ internal fun swatchColor(argb: Int): Color {
     val darkPaper = colors.paper.luminance() < 0.5f
     return Color(InkAdapter.displayColor(argb, darkPaper, colors.ink.toArgb())).copy(alpha = 1f)
 }
+
+/** Reports the button's top within the toolbar, so its panel opens right beside it. */
+private fun Modifier.anchor(panel: ToolbarPanel, onAnchor: (ToolbarPanel, Float) -> Unit) =
+    onGloballyPositioned { onAnchor(panel, it.positionInParent().y) }
 
 /** Visual size of the thickness dot for preset [index] (0..4). */
 internal fun sizeDotDp(index: Int) = (4 + index * 4).dp

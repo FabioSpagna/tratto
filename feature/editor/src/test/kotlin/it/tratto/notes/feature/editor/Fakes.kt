@@ -1,17 +1,28 @@
 package it.tratto.notes.feature.editor
 
+import it.tratto.notes.core.data.AppSettings
 import it.tratto.notes.core.data.NotebookContent
+import it.tratto.notes.core.data.PaperTheme
 import it.tratto.notes.core.data.NotebookContentRepository
 import it.tratto.notes.core.data.NotebookRepository
+import it.tratto.notes.core.data.PenPreferences
+import it.tratto.notes.core.data.PenSetup
 import it.tratto.notes.core.model.Notebook
 import it.tratto.notes.core.model.NotebookId
 import it.tratto.notes.core.model.Page
 import it.tratto.notes.core.model.PageId
 import it.tratto.notes.core.model.Stroke
+import it.tratto.notes.core.recognition.HandwritingRecognizer
+import it.tratto.notes.core.recognition.IndexScheduler
+import it.tratto.notes.core.recognition.ModelState
+import it.tratto.notes.core.recognition.TextCorrector
+import it.tratto.notes.core.model.TextBox
+import it.tratto.notes.core.model.TextBoxId
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
@@ -21,7 +32,8 @@ import org.junit.runner.Description
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class MainDispatcherRule : TestWatcher() {
-    override fun starting(description: Description) = Dispatchers.setMain(UnconfinedTestDispatcher())
+    val dispatcher = UnconfinedTestDispatcher()
+    override fun starting(description: Description) = Dispatchers.setMain(dispatcher)
     override fun finished(description: Description) = Dispatchers.resetMain()
 }
 
@@ -37,6 +49,8 @@ class FakeContentRepository(pageCount: Int = 2) : NotebookContentRepository {
     override fun deletePage(pageId: PageId) = Unit
     override fun restorePage(pageId: PageId) = Unit
     override fun movePage(pageId: PageId, previous: PageId?, next: PageId?) = Unit
+    override fun saveTextBox(textBox: TextBox) = Unit
+    override fun deleteTextBox(id: TextBoxId) = Unit
     override suspend fun flush() = Unit
 }
 
@@ -54,7 +68,38 @@ class FakeNotebookRepository : NotebookRepository {
     override suspend fun emptyTrash() = Unit
 }
 
+class FakePenPreferences(var stored: PenSetup? = null) : PenPreferences {
+    override suspend fun load() = stored
+    override suspend fun save(setup: PenSetup) { stored = setup }
+}
+
+class FakeRecognizer(var result: String = "ciao") : HandwritingRecognizer {
+    override val language = "it"
+    override val modelState = MutableStateFlow<ModelState>(ModelState.Ready)
+    var downloads = 0
+    override suspend fun checkModel() = Unit
+    override suspend fun downloadModel() { downloads++; modelState.value = ModelState.Ready }
+    override suspend fun recognize(strokes: List<Stroke>, preContext: String) = result
+}
+
+/** Fixes one known typo, like a spell checker would. */
+class FakeCorrector : TextCorrector {
+    override suspend fun correct(text: String, language: String) = text.replace("teoerma", "teorema")
+}
+
+class FakeIndexer : IndexScheduler {
+    val scheduled = mutableListOf<PageId>()
+    override fun schedule(pageId: PageId, strokes: List<Stroke>, delayMillis: Long) { scheduled += pageId }
+}
+
+class FakeSettings(auto: Boolean = false) : AppSettings {
+    override val paperTheme = MutableStateFlow(PaperTheme.SYSTEM)
+    override fun setPaperTheme(theme: PaperTheme) { paperTheme.value = theme }
+    override val autoConvert = MutableStateFlow(auto)
+    override fun setAutoConvert(enabled: Boolean) { autoConvert.value = enabled }
+}
+
 const val INITIAL_PAGES = 2
 
-fun newViewModel(content: FakeContentRepository = FakeContentRepository(INITIAL_PAGES)) =
-    EditorViewModel(UUID.randomUUID().toString(), content, FakeNotebookRepository())
+fun newViewModel(content: FakeContentRepository = FakeContentRepository(INITIAL_PAGES), pen: FakePenPreferences = FakePenPreferences(), recognizer: FakeRecognizer = FakeRecognizer(), settings: FakeSettings = FakeSettings()) =
+    EditorViewModel(UUID.randomUUID().toString(), content, FakeNotebookRepository(), pen, recognizer, FakeIndexer(), FakeCorrector(), settings)

@@ -10,6 +10,7 @@ import androidx.navigation3.ui.NavDisplay
 import it.tratto.notes.feature.editor.ui.EditorScreen
 import it.tratto.notes.feature.library.LibraryScreen
 import it.tratto.notes.feature.library.TrashScreen
+import it.tratto.notes.feature.settings.SettingsScreen
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -20,6 +21,9 @@ data class EditorRoute(val notebookKey: String) : NavKey
 
 @Serializable
 data object TrashRoute : NavKey
+
+@Serializable
+data object SettingsRoute : NavKey
 
 /**
  * App navigation (Navigation 3): the back stack is saveable and survives rotation and process death;
@@ -40,12 +44,14 @@ fun TrattoNavDisplay() {
                 LibraryScreen(
                     onOpenNotebook = { key -> backStack.add(EditorRoute(key)) },
                     onOpenTrash = { backStack.add(TrashRoute) },
+                    onOpenSettings = { backStack.add(SettingsRoute) },
                 )
             }
             entry<EditorRoute> { route ->
                 EditorScreen(notebookKey = route.notebookKey, onBack = { backStack.removeLastOrNull() })
             }
             entry<TrashRoute> { TrashScreen(onBack = { backStack.removeLastOrNull() }) }
+            entry<SettingsRoute> { SettingsScreen(onBack = { backStack.removeLastOrNull() }) }
         },
     )
 }

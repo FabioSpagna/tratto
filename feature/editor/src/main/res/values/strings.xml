@@ -44,4 +44,21 @@
     <string name="page_move_up">Move page up</string>
     <string name="page_move_down">Move page down</string>
     <string name="page_delete">Delete page</string>
+    <string name="tool_lasso">Lasso (select)</string>
+    <string name="selection_convert">Convert to text</string>
+    <string name="selection_delete">Delete</string>
+    <string name="selection_cancel">Cancel</string>
+    <string name="model_downloading">Downloading…</string>
+    <string name="model_absent">Recognition off</string>
+    <string name="model_failed">Recognition unavailable</string>
+    <string name="model_download_title">Download handwriting model?</string>
+    <string name="model_download_message">To recognize handwriting in %1$s, Tratto needs to download a language model (about 20 MB) from Google. After that, recognition works offline.</string>
+    <string name="model_download_confirm">Download</string>
+    <string name="conversion_copy">Copy</string>
+    <string name="textbox_title">Edit text</string>
+    <string name="textbox_delete">Delete</string>
+    <string name="action_save">Save</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="message_nothing_recognized">No text was recognized. Try selecting the handwriting again.</string>
+    <string name="auto_convert">Automatic text</string>
 </resources>

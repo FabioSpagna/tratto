@@ -100,6 +100,7 @@ internal const val NOTEBOOK = "notebook"
 internal const val NOTEBOOK_PURGED = "notebook_purged"
 internal const val PAGE = "page"
 internal const val STROKE = "stroke"
+internal const val TEXT_BOX = "text_box"
 
 internal fun change(entity: String, id: String, hlc: Long) = ChangeLogEntity(entity = entity, entityId = id, hlc = hlc)
 

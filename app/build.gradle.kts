@@ -36,6 +36,9 @@ dependencies {
     implementation(project(":core:designsystem"))
     implementation(project(":feature:editor"))
     implementation(project(":feature:library"))
+    implementation(project(":feature:settings"))
+    implementation(project(":core:data"))
+    implementation(libs.androidx.lifecycle.runtime.compose)
 
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.navigation3.runtime)

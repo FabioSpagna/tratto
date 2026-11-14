@@ -1,6 +1,7 @@
 package it.tratto.notes.core.database
 
 import android.content.Context
+import androidx.room.AutoMigration
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
@@ -16,11 +17,17 @@ import javax.inject.Singleton
  * (skill room-migration). Never use destructive migrations.
  */
 @Database(
-    entities = [NotebookEntity::class, PageEntity::class, StrokeEntity::class, ChangeLogEntity::class, MetaEntity::class],
-    version = 1,
+    entities = [
+        NotebookEntity::class, PageEntity::class, StrokeEntity::class, ChangeLogEntity::class, MetaEntity::class,
+        TextBoxEntity::class, RecognizedSegmentEntity::class, SegmentFtsEntity::class, PageIndexStateEntity::class,
+    ],
+    version = 2,
     exportSchema = true,
+    autoMigrations = [AutoMigration(from = 1, to = 2)], // v2: text boxes, recognized segments, FTS index
 )
 abstract class TrattoDatabase : RoomDatabase() {
+    abstract fun textBoxDao(): TextBoxDao
+    abstract fun recognitionDao(): RecognitionDao
     abstract fun notebookDao(): NotebookDao
     abstract fun pageDao(): PageDao
     abstract fun strokeDao(): StrokeDao
@@ -47,4 +54,6 @@ object DatabaseModule {
     @Provides fun changeLogDao(db: TrattoDatabase) = db.changeLogDao()
     @Provides fun metaDao(db: TrattoDatabase) = db.metaDao()
     @Provides fun transactionDao(db: TrattoDatabase) = db.transactionDao()
+    @Provides fun textBoxDao(db: TrattoDatabase) = db.textBoxDao()
+    @Provides fun recognitionDao(db: TrattoDatabase) = db.recognitionDao()
 }

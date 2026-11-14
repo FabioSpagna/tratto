@@ -28,4 +28,5 @@
     <string name="action_save">Salva</string>
     <string name="action_cancel">Annulla</string>
     <string name="action_back">Indietro</string>
+    <string name="settings">Impostazioni</string>
 </resources>

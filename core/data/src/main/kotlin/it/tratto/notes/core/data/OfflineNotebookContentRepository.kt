@@ -4,6 +4,7 @@ import it.tratto.notes.core.database.ChangeLogDao
 import it.tratto.notes.core.database.PageDao
 import it.tratto.notes.core.database.PageEntity
 import it.tratto.notes.core.database.StrokeDao
+import it.tratto.notes.core.database.TextBoxDao
 import it.tratto.notes.core.database.TransactionDao
 import it.tratto.notes.core.model.HybridClock
 import it.tratto.notes.core.model.NotebookId
@@ -11,6 +12,8 @@ import it.tratto.notes.core.model.Page
 import it.tratto.notes.core.model.PageBackground
 import it.tratto.notes.core.model.PageId
 import it.tratto.notes.core.model.Stroke
+import it.tratto.notes.core.model.TextBox
+import it.tratto.notes.core.model.TextBoxId
 import android.util.Log
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -25,6 +28,7 @@ import kotlinx.coroutines.withContext
 internal class OfflineNotebookContentRepository @Inject constructor(
     private val pages: PageDao,
     private val strokes: StrokeDao,
+    private val textBoxes: TextBoxDao,
     private val changeLog: ChangeLogDao,
     private val tx: TransactionDao,
     private val clock: HybridClock,
@@ -55,10 +59,12 @@ internal class OfflineNotebookContentRepository @Inject constructor(
             pageRows = pages.pagesOf(id.key)
         }
         val strokeRows = strokes.strokesOfNotebook(id.key)
+        val boxRows = textBoxes.textBoxesOfNotebook(id.key)
         return withContext(Dispatchers.Default) {
             NotebookContent(
                 pages = pageRows.map { it.toModel() },
                 strokes = strokeRows.map { it.toModel() }.groupBy { it.pageId },
+                textBoxes = boxRows.map { it.toModel() }.groupBy { it.pageId },
             )
         }
     }
@@ -114,6 +120,22 @@ internal class OfflineNotebookContentRepository @Inject constructor(
             val hlc = clock.now()
             pages.upsert(current.copy(sortOrder = order, updatedAt = hlc))
             changeLog.insert(listOf(change(PAGE, pageId.key, hlc)))
+        }
+    }
+
+    override fun saveTextBox(textBox: TextBox) = enqueue {
+        val hlc = clock.now()
+        tx.inTransaction {
+            textBoxes.upsert(textBox.toEntity(hlc))
+            changeLog.insert(listOf(change(TEXT_BOX, textBox.id.value.toString(), hlc)))
+        }
+    }
+
+    override fun deleteTextBox(id: TextBoxId) = enqueue {
+        val hlc = clock.now()
+        tx.inTransaction {
+            textBoxes.markDeleted(id.value.toString(), hlc)
+            changeLog.insert(listOf(change(TEXT_BOX, id.value.toString(), hlc)))
         }
     }
 
