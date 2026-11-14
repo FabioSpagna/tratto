@@ -27,6 +27,10 @@ gradlePlugin {
             id = libs.plugins.tratto.android.compose.get().pluginId
             implementationClass = "AndroidComposeConventionPlugin"
         }
+        register("jvmLibrary") {
+            id = libs.plugins.tratto.jvm.library.get().pluginId
+            implementationClass = "JvmLibraryConventionPlugin"
+        }
         register("hilt") {
             id = libs.plugins.tratto.hilt.get().pluginId
             implementationClass = "HiltConventionPlugin"

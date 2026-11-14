@@ -64,3 +64,4 @@ tratto-android-application = { id = "tratto.android.application" }
 tratto-android-library = { id = "tratto.android.library" }
 tratto-android-compose = { id = "tratto.android.compose" }
 tratto-hilt = { id = "tratto.hilt" }
+tratto-jvm-library = { id = "tratto.jvm.library" }
