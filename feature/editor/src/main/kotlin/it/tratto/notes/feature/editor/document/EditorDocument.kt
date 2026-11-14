@@ -7,9 +7,18 @@ import it.tratto.notes.core.model.Stroke
 /**
  * One change to a page: strokes removed and strokes added. Every editing action (pen stroke, eraser gesture,
  * undo, redo) is an [Edit], so undo is just applying the inverse.
+ *
+ * [removedAt] are the z-positions of [removed] in the page before the edit; [addedAt] the z-positions of [added]
+ * after it. When known, they let undo/redo restore the exact stacking order (e.g. a highlighter under the ink).
  */
-data class Edit(val pageId: PageId, val removed: List<Stroke>, val added: List<Stroke>) {
-    fun inverse() = Edit(pageId, removed = added, added = removed)
+data class Edit(
+    val pageId: PageId,
+    val removed: List<Stroke>,
+    val added: List<Stroke>,
+    val removedAt: List<Int>? = null,
+    val addedAt: List<Int>? = null,
+) {
+    fun inverse() = Edit(pageId, removed = added, added = removed, removedAt = addedAt, addedAt = removedAt)
     val isEmpty: Boolean get() = removed.isEmpty() && added.isEmpty()
 }
 
@@ -21,20 +30,28 @@ data class EditorDocument(
     fun strokesOf(pageId: PageId): List<Stroke> = strokes[pageId].orEmpty()
 
     /**
-     * Applies [edit]. Added strokes take the z-position of the first removed stroke (so a partially erased stroke
-     * keeps its place in the stacking order); otherwise they are appended on top.
+     * Applies [edit]. Added strokes go to [Edit.addedAt] when known; otherwise they take the z-position of the first
+     * removed stroke (a partially erased stroke keeps its place), or are appended on top.
      */
     fun apply(edit: Edit): EditorDocument {
         if (edit.isEmpty) return this
         val current = strokesOf(edit.pageId)
         val removedIds = edit.removed.mapTo(HashSet()) { it.id }
-        val insertAt = current.indexOfFirst { it.id in removedIds }.takeIf { it >= 0 }
         val kept = current.filterNot { it.id in removedIds }
-        val updated = if (insertAt == null) {
-            kept + edit.added
-        } else {
-            val position = current.subList(0, insertAt).count { it.id !in removedIds }
-            kept.subList(0, position) + edit.added + kept.subList(position, kept.size)
+        val positions = edit.addedAt
+        val updated = when {
+            positions != null && positions.size == edit.added.size -> kept.toMutableList().apply {
+                edit.added.zip(positions).sortedBy { it.second }.forEach { (stroke, at) -> add(at.coerceIn(0, size), stroke) }
+            }
+            else -> {
+                val firstRemoved = current.indexOfFirst { it.id in removedIds }
+                if (firstRemoved < 0) {
+                    kept + edit.added
+                } else {
+                    val position = current.subList(0, firstRemoved).count { it.id !in removedIds }
+                    kept.subList(0, position) + edit.added + kept.subList(position, kept.size)
+                }
+            }
         }
         return copy(strokes = strokes + (edit.pageId to updated))
     }

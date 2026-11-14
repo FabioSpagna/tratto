@@ -53,7 +53,8 @@ class EditorViewModel @Inject constructor() : ViewModel() {
     }
 
     fun beginErase(pageId: PageId) {
-        eraseSession = EraseSession(pageId, _state.value.tools.eraserMode, clock)
+        val strokes = _state.value.document.strokesOf(pageId)
+        eraseSession = EraseSession(pageId, _state.value.tools.eraserMode, strokes, clock)
     }
 
     /** Erases on the gesture's page with [circle] in page coordinates. */
@@ -66,7 +67,9 @@ class EditorViewModel @Inject constructor() : ViewModel() {
     fun endErase() {
         val session = eraseSession ?: return
         eraseSession = null
-        history.record(session.toEdit(_state.value.document.strokesOf(session.pageId)))
+        val edit = session.toEdit(_state.value.document.strokesOf(session.pageId))
+        if (edit.isEmpty) return // nothing erased: keep undo on the page last edited
+        history.record(edit)
         refreshHistoryFlags(session.pageId)
     }
 

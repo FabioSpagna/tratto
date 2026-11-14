@@ -13,7 +13,13 @@ enum class EraserMode { WHOLE_STROKE, PARTIAL }
  * Accumulates one eraser gesture on one page so that it becomes a single undoable [Edit]: strokes that existed
  * before the gesture go to `removed`, pieces created and possibly erased again during the gesture never leave a trace.
  */
-class EraseSession(val pageId: PageId, private val mode: EraserMode, private val clockMillis: () -> Long) {
+class EraseSession(
+    val pageId: PageId,
+    private val mode: EraserMode,
+    /** Page strokes when the gesture starts: their positions let undo restore the stacking order. */
+    private val initialStrokes: List<Stroke>,
+    private val clockMillis: () -> Long,
+) {
     private val removedOriginals = LinkedHashMap<StrokeId, Stroke>()
     private val createdPieces = LinkedHashSet<StrokeId>()
 
@@ -39,7 +45,16 @@ class EraseSession(val pageId: PageId, private val mode: EraserMode, private val
         return Edit(pageId, removed, added)
     }
 
-    /** The whole gesture as one edit, given the page strokes at the end of the gesture. */
-    fun toEdit(finalStrokes: List<Stroke>): Edit =
-        Edit(pageId, removedOriginals.values.toList(), finalStrokes.filter { it.id in createdPieces })
+    /** The whole gesture as one edit, with z-positions, given the page strokes at the end of the gesture. */
+    fun toEdit(finalStrokes: List<Stroke>): Edit {
+        val removedAt = initialStrokes.indices.filter { initialStrokes[it].id in removedOriginals }
+        val addedAt = finalStrokes.indices.filter { finalStrokes[it].id in createdPieces }
+        return Edit(
+            pageId = pageId,
+            removed = removedAt.map { initialStrokes[it] },
+            added = addedAt.map { finalStrokes[it] },
+            removedAt = removedAt,
+            addedAt = addedAt,
+        )
+    }
 }

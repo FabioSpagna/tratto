@@ -31,45 +31,62 @@ object EraserGeometry {
      */
     fun cut(points: StrokePoints, strokeRadius: Float, eraser: EraserCircle): List<StrokePoints>? {
         if (!touches(points, strokeRadius, eraser)) return null
-        if (points.size == 1) return emptyList()
         val circle = EraserCircle(eraser.x, eraser.y, eraser.radius + strokeRadius)
-        val pieces = mutableListOf<StrokePoints>()
-        var current = if (isOutside(points, 0, circle)) PieceBuilder(points).also { it.addSample(0) } else null
+        if (points.size == 1) return emptyList()
 
+        // Each segment is classified on its own (no inside/outside toggling), so samples lying exactly on the
+        // boundary and tangent erasers cannot invert the result.
+        val pieces = mutableListOf<StrokePoints>()
+        var current: PieceBuilder? = null
+        var removedSomething = false
         for (i in 0 until points.size - 1) {
-            for (t in boundaryCrossings(points, i, circle)) {
-                if (current != null) {
-                    current.addInterpolated(i, t)
-                    current.build()?.let(pieces::add)
-                    current = null
-                } else {
-                    current = PieceBuilder(points).also { it.addInterpolated(i, t) }
+            val inside = insideInterval(points, i, circle)
+            if (inside == null) {
+                current = current ?: PieceBuilder(points).also { it.addSample(i) }
+                current.addSample(i + 1)
+                continue
+            }
+            removedSomething = true
+            val (enter, exit) = inside
+            if (enter > EPSILON) {
+                current = current ?: PieceBuilder(points).also { it.addSample(i) }
+                current.addInterpolated(i, enter)
+            }
+            current?.build()?.let(pieces::add)
+            current = null
+            if (exit < 1f - EPSILON) {
+                current = PieceBuilder(points).also {
+                    it.addInterpolated(i, exit)
+                    it.addSample(i + 1)
                 }
             }
-            if (current != null) current.addSample(i + 1)
         }
         current?.build()?.let(pieces::add)
-        return pieces
+        return if (removedSomething) pieces else null
     }
 
-    private fun isOutside(points: StrokePoints, i: Int, c: EraserCircle) =
-        dist2(points.xs[i], points.ys[i], c.x, c.y) > c.radius * c.radius
-
-    /** Parameters t in (0, 1) where segment i → i+1 crosses the circle boundary, in order. */
-    private fun boundaryCrossings(points: StrokePoints, i: Int, c: EraserCircle): List<Float> {
+    /**
+     * The part of segment i → i+1 strictly inside the circle, as parameters (enter, exit) within [0, 1],
+     * or null when the segment stays outside or only touches the boundary.
+     */
+    private fun insideInterval(points: StrokePoints, i: Int, c: EraserCircle): Pair<Float, Float>? {
         val ax = points.xs[i] - c.x
         val ay = points.ys[i] - c.y
         val dx = points.xs[i + 1] - points.xs[i]
         val dy = points.ys[i + 1] - points.ys[i]
+        val r2 = c.radius * c.radius
         val a = dx * dx + dy * dy
-        if (a == 0f) return emptyList()
+        if (a == 0f) return if (ax * ax + ay * ay < r2) 0f to 1f else null // zero-length segment
         val b = 2 * (ax * dx + ay * dy)
-        val cc = ax * ax + ay * ay - c.radius * c.radius
-        val disc = b * b - 4 * a * cc
-        if (disc <= 0f) return emptyList() // misses or only grazes the boundary
+        val disc = b * b - 4 * a * (ax * ax + ay * ay - r2)
+        if (disc <= 0f) return null // misses or grazes the boundary
         val root = sqrt(disc)
-        return listOf((-b - root) / (2 * a), (-b + root) / (2 * a)).filter { it > 0f && it < 1f }
+        val enter = ((-b - root) / (2 * a)).coerceAtLeast(0f)
+        val exit = ((-b + root) / (2 * a)).coerceAtMost(1f)
+        return if (exit - enter > EPSILON) enter to exit else null
     }
+
+    private const val EPSILON = 1e-4f
 
     private fun dist2(ax: Float, ay: Float, bx: Float, by: Float): Float {
         val dx = ax - bx

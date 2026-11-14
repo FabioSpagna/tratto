@@ -20,10 +20,13 @@ class EraseSessionTest {
         val hit = line(page, 0f, 100f, 10f)
         val miss = line(page, 0f, 100f, 50f)
         document = document.apply(Edit(page, emptyList(), listOf(hit, miss)))
-        val session = EraseSession(page, EraserMode.WHOLE_STROKE) { 0L }
+        val session = EraseSession(page, EraserMode.WHOLE_STROKE, document.strokesOf(page)) { 0L }
         erase(session, 50f, 10f)
         assertEquals(listOf(miss), document.strokesOf(page))
-        assertEquals(Edit(page, listOf(hit), emptyList()), session.toEdit(document.strokesOf(page)))
+        val edit = session.toEdit(document.strokesOf(page))
+        assertEquals(listOf(hit), edit.removed)
+        assertEquals(listOf(0), edit.removedAt)
+        assertTrue(edit.added.isEmpty())
     }
 
     @Test
@@ -31,7 +34,7 @@ class EraseSessionTest {
         val original = line(page, 0f, 100f, 10f, size = 0f)
         document = document.apply(Edit(page, emptyList(), listOf(original)))
         val before = document
-        val session = EraseSession(page, EraserMode.PARTIAL) { 0L }
+        val session = EraseSession(page, EraserMode.PARTIAL, document.strokesOf(page)) { 0L }
         erase(session, 30f, 10f) // cuts in two
         erase(session, 70f, 10f) // cuts the right piece again
         val pieces = document.strokesOf(page)
@@ -46,7 +49,7 @@ class EraseSessionTest {
     @Test
     fun eraseAt_nothingTouched_returnsNull() {
         document = document.apply(Edit(page, emptyList(), listOf(line(page, 0f, 100f, 10f))))
-        val session = EraseSession(page, EraserMode.PARTIAL) { 0L }
+        val session = EraseSession(page, EraserMode.PARTIAL, document.strokesOf(page)) { 0L }
         assertNull(session.eraseAt(document.strokesOf(page), EraserCircle(50f, 80f, 3f)))
         assertTrue(session.toEdit(document.strokesOf(page)).isEmpty)
     }
