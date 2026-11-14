@@ -60,4 +60,5 @@
     <string name="action_save">Save</string>
     <string name="action_cancel">Cancel</string>
     <string name="message_nothing_recognized">No text was recognized. Try selecting the handwriting again.</string>
+    <string name="auto_convert">Automatic text</string>
 </resources>

@@ -1,6 +1,8 @@
 package it.tratto.notes.feature.editor
 
+import it.tratto.notes.core.data.AppSettings
 import it.tratto.notes.core.data.NotebookContent
+import it.tratto.notes.core.data.PaperTheme
 import it.tratto.notes.core.data.NotebookContentRepository
 import it.tratto.notes.core.data.NotebookRepository
 import it.tratto.notes.core.data.PenPreferences
@@ -30,7 +32,8 @@ import org.junit.runner.Description
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class MainDispatcherRule : TestWatcher() {
-    override fun starting(description: Description) = Dispatchers.setMain(UnconfinedTestDispatcher())
+    val dispatcher = UnconfinedTestDispatcher()
+    override fun starting(description: Description) = Dispatchers.setMain(dispatcher)
     override fun finished(description: Description) = Dispatchers.resetMain()
 }
 
@@ -89,7 +92,14 @@ class FakeIndexer : IndexScheduler {
     override fun schedule(pageId: PageId, strokes: List<Stroke>, delayMillis: Long) { scheduled += pageId }
 }
 
+class FakeSettings(auto: Boolean = false) : AppSettings {
+    override val paperTheme = MutableStateFlow(PaperTheme.SYSTEM)
+    override fun setPaperTheme(theme: PaperTheme) { paperTheme.value = theme }
+    override val autoConvert = MutableStateFlow(auto)
+    override fun setAutoConvert(enabled: Boolean) { autoConvert.value = enabled }
+}
+
 const val INITIAL_PAGES = 2
 
-fun newViewModel(content: FakeContentRepository = FakeContentRepository(INITIAL_PAGES), pen: FakePenPreferences = FakePenPreferences(), recognizer: FakeRecognizer = FakeRecognizer()) =
-    EditorViewModel(UUID.randomUUID().toString(), content, FakeNotebookRepository(), pen, recognizer, FakeIndexer(), FakeCorrector())
+fun newViewModel(content: FakeContentRepository = FakeContentRepository(INITIAL_PAGES), pen: FakePenPreferences = FakePenPreferences(), recognizer: FakeRecognizer = FakeRecognizer(), settings: FakeSettings = FakeSettings()) =
+    EditorViewModel(UUID.randomUUID().toString(), content, FakeNotebookRepository(), pen, recognizer, FakeIndexer(), FakeCorrector(), settings)

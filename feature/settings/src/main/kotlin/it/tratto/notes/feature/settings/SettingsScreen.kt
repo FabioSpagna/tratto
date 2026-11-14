@@ -9,12 +9,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -37,7 +40,9 @@ import javax.inject.Inject
 @HiltViewModel
 class SettingsViewModel @Inject constructor(private val settings: AppSettings) : ViewModel() {
     val paperTheme = settings.paperTheme
+    val autoConvert = settings.autoConvert
     fun setPaperTheme(theme: PaperTheme) = settings.setPaperTheme(theme)
+    fun setAutoConvert(enabled: Boolean) = settings.setAutoConvert(enabled)
 }
 
 private val paperOptions = listOf(
@@ -49,6 +54,7 @@ private val paperOptions = listOf(
 @Composable
 fun SettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = hiltViewModel()) {
     val paper by viewModel.paperTheme.collectAsStateWithLifecycle()
+    val autoConvert by viewModel.autoConvert.collectAsStateWithLifecycle()
     val colors = TrattoTheme.colors
     Surface(Modifier.fillMaxSize(), color = colors.paper) {
         Column(Modifier.safeDrawingPadding()) {
@@ -77,6 +83,24 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = hiltViewMo
                     }
                 }
                 Text(stringResource(R.string.settings_paper_hint), style = MaterialTheme.typography.bodySmall, color = colors.inkMuted)
+            }
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 56.dp)
+                    .toggleable(value = autoConvert, role = Role.Switch, onValueChange = viewModel::setAutoConvert)
+                    .padding(horizontal = 24.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(stringResource(R.string.settings_auto_convert), style = MaterialTheme.typography.titleMedium)
+                    Text(stringResource(R.string.settings_auto_convert_hint), style = MaterialTheme.typography.bodySmall, color = colors.inkMuted)
+                }
+                Switch(
+                    checked = autoConvert,
+                    onCheckedChange = null,
+                    colors = SwitchDefaults.colors(checkedTrackColor = colors.ink, checkedThumbColor = colors.paper),
+                )
             }
         }
     }

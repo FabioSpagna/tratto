@@ -7,4 +7,6 @@
     <string name="settings_paper_dark">Nero (inchiostro chiaro)</string>
     <string name="settings_paper_hint">I colori dell\'inchiostro non vengono mai modificati: sulla carta nera l\'inchiostro nero è mostrato chiaro.</string>
     <string name="action_back">Indietro</string>
+    <string name="settings_auto_convert">Scrittura → testo automatica</string>
+    <string name="settings_auto_convert_hint">Un attimo dopo che smetti di scrivere, la scrittura diventa testo corretto. Annulla la riporta indietro.</string>
 </resources>

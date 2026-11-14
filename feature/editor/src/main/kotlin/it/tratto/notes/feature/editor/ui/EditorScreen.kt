@@ -64,6 +64,8 @@ fun EditorScreen(
                 currentBackground = state.document.pages.getOrNull(visiblePage)?.background,
                 actions = pageActions,
                 modelLabel = modelStatusLabel(state.modelState, state.recognitionLanguage),
+                autoConvert = state.autoConvert,
+                onToggleAutoConvert = { viewModel.setAutoConvert(!state.autoConvert) },
                 onModelClick = {
                     if (state.modelState != ModelState.Ready && state.modelState != ModelState.Downloading) viewModel.convertSelectionOrAskModel()
                 },

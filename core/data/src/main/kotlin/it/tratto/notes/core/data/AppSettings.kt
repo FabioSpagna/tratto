@@ -19,6 +19,10 @@ enum class PaperTheme { SYSTEM, LIGHT, DARK }
 interface AppSettings {
     val paperTheme: StateFlow<PaperTheme>
     fun setPaperTheme(theme: PaperTheme)
+
+    /** Handwriting is converted to typed text automatically a moment after the pen stops. */
+    val autoConvert: StateFlow<Boolean>
+    fun setAutoConvert(enabled: Boolean)
 }
 
 @Singleton
@@ -30,11 +34,20 @@ internal class SharedAppSettings @Inject constructor(
     private val _paperTheme = MutableStateFlow(PaperTheme.SYSTEM)
     override val paperTheme: StateFlow<PaperTheme> = _paperTheme.asStateFlow()
 
+    private val _autoConvert = MutableStateFlow(false)
+    override val autoConvert: StateFlow<Boolean> = _autoConvert.asStateFlow()
+
     init {
         scope.launch(Dispatchers.IO) {
             val stored = prefs.getString(KEY_PAPER, null)
             _paperTheme.value = PaperTheme.entries.firstOrNull { it.name == stored } ?: PaperTheme.SYSTEM
+            _autoConvert.value = prefs.getBoolean(KEY_AUTO_CONVERT, false)
         }
+    }
+
+    override fun setAutoConvert(enabled: Boolean) {
+        _autoConvert.value = enabled
+        scope.launch(Dispatchers.IO) { prefs.edit { putBoolean(KEY_AUTO_CONVERT, enabled) } }
     }
 
     override fun setPaperTheme(theme: PaperTheme) {
@@ -44,5 +57,6 @@ internal class SharedAppSettings @Inject constructor(
 
     private companion object {
         const val KEY_PAPER = "paper_theme"
+        const val KEY_AUTO_CONVERT = "auto_convert"
     }
 }

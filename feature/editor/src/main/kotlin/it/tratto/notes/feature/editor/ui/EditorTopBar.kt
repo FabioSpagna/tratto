@@ -59,6 +59,8 @@ internal fun EditorTopBar(
     currentBackground: PageBackground?,
     actions: PageActions,
     modelLabel: String,
+    autoConvert: Boolean,
+    onToggleAutoConvert: () -> Unit,
     onModelClick: () -> Unit,
     onBack: () -> Unit,
 ) {
@@ -117,6 +119,12 @@ internal fun EditorTopBar(
                         onClick = { actions.setBackground(background) },
                     )
                 }
+                HorizontalDivider(color = colors.hairline)
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.auto_convert)) },
+                    trailingIcon = { Text(if (autoConvert) "✓" else "", color = colors.ink) },
+                    onClick = { onToggleAutoConvert(); menuOpen = false },
+                )
                 HorizontalDivider(color = colors.hairline)
                 MenuAction(R.string.page_add_after) { actions.addPageAfter(); menuOpen = false }
                 MenuAction(R.string.page_move_up) { actions.movePage(-1); menuOpen = false }

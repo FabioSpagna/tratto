@@ -60,4 +60,5 @@
     <string name="action_save">Salva</string>
     <string name="action_cancel">Annulla</string>
     <string name="message_nothing_recognized">Non è stato riconosciuto alcun testo. Prova a selezionare di nuovo la scrittura.</string>
+    <string name="auto_convert">Testo automatico</string>
 </resources>
