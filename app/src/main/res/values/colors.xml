@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Mirrors the paper token of core:designsystem (docs/DESIGN.md) for the window and splash. -->
+    <color name="paper">#F7F5F0</color>
+    <color name="icon_paper">#F7F5F0</color>
+    <color name="icon_ink">#1E3A8A</color>
+</resources>
