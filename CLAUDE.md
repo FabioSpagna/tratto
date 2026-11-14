@@ -133,4 +133,6 @@ Future (not planned yet): PDF annotation, images, formulas, automatic shapes.
 | 2026-11-14 | Voice notes with local whisper.cpp transcription, phase 7 (`docs/VOICE-NOTES.md`) | User choice: most accurate multilingual offline engine; audio never leaves the device |
 | 2026-11-14 | Sync-ready data model from phase 2 (UUID v7, HLC, tombstones, outbox, immutable strokes) | Avoids heavy migrations when sync arrives |
 | 2026-11-14 | Only stable `StockBrushes` (marker, pressurePen, highlighter); no `@Experimental*` Ink APIs; brush/pencil/calligraphy postponed | Custom brushes are experimental in ink 1.0.0 and 1.1.0-alpha11; user choice. Pressure curve applied to input pressure instead |
+| 2026-11-14 | MainActivity handles rotation/resize itself (`configChanges`, not uiMode/locale/density) | Avoids re-tessellating every ink stroke after rotation (measured p99 28 ms); smoother multi-window/DeX resizing. Compose reacts to LocalConfiguration |
+| 2026-11-14 | Pen double tap (Lenovo keyCode 601 + standard `KEYCODE_STYLUS_BUTTON_TAIL`) toggles eraser | Observed via getevent: the key reaches the focused app before the vendor handler; configurable in phase 5 |
 | 2026-11-14 | Test device Lenovo TB710FU, Android 16: ZUI relaunches the activity several times at launch | UI tests wait with `waitForText` tolerant to missing Compose hierarchy |

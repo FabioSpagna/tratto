@@ -1,0 +1,34 @@
+[
+  {
+    "date": "2026-11-14T15:38:08",
+    "label": "phase1-canvas",
+    "commit": "27a0ef9",
+    "totalFrames": 10.0,
+    "jankyFrames": 8.0,
+    "jankyPercent": 80.0,
+    "p50Ms": 22.0,
+    "p90Ms": 30.0,
+    "p95Ms": 30.0,
+    "p99Ms": 30.0,
+    "slowUiThread": 8.0,
+    "slowBitmapUpload": 0.0,
+    "slowDrawCommands": 3.0,
+    "missedDeadline": 8.0
+  },
+  {
+    "date": "2026-11-14T15:38:29",
+    "label": "phase1-canvas-after-rotation",
+    "commit": "27a0ef9",
+    "totalFrames": 225.0,
+    "jankyFrames": 13.0,
+    "jankyPercent": 5.78,
+    "p50Ms": 5.0,
+    "p90Ms": 6.0,
+    "p95Ms": 13.0,
+    "p99Ms": 28.0,
+    "slowUiThread": 13.0,
+    "slowBitmapUpload": 0.0,
+    "slowDrawCommands": 7.0,
+    "missedDeadline": 13.0
+  }
+]
