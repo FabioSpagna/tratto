@@ -14,6 +14,11 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
+/** Schedules background indexing of a page after it changes. */
+interface IndexScheduler {
+    fun schedule(pageId: PageId, strokes: List<Stroke>, delayMillis: Long = 4_000L)
+}
+
 /**
  * Background indexing for search: a page is recognized line by line a few seconds after its last change, only if the
  * language model is ready and the content changed since the last indexing. Runs on the application scope.
@@ -23,12 +28,12 @@ class PageIndexer @Inject constructor(
     private val recognizer: HandwritingRecognizer,
     private val index: RecognitionIndexRepository,
     @ApplicationScope private val scope: CoroutineScope,
-) {
+) : IndexScheduler {
     private val pending = HashMap<PageId, Job>()
 
     /** (Re)schedules indexing of [pageId] with its current [strokes]. */
     @Synchronized
-    fun schedule(pageId: PageId, strokes: List<Stroke>, delayMillis: Long = DEBOUNCE_MILLIS) {
+    override fun schedule(pageId: PageId, strokes: List<Stroke>, delayMillis: Long) {
         pending.remove(pageId)?.cancel()
         pending[pageId] = scope.launch {
             delay(delayMillis)
@@ -53,8 +58,4 @@ class PageIndexer @Inject constructor(
     }
 
     private fun contentHash(strokes: List<Stroke>): Int = strokes.map { it.id.value }.sorted().hashCode()
-
-    private companion object {
-        const val DEBOUNCE_MILLIS = 4_000L
-    }
 }

@@ -5,6 +5,7 @@ import android.content.Context
 import android.graphics.Matrix
 import android.view.KeyEvent
 import android.view.MotionEvent
+import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.ink.authoring.InProgressStrokeId
@@ -16,6 +17,7 @@ import it.tratto.notes.core.inkcodec.EraserCircle
 import it.tratto.notes.core.model.PageId
 import it.tratto.notes.core.model.Stroke
 import it.tratto.notes.core.model.StrokeId
+import it.tratto.notes.core.model.TextBoxId
 import it.tratto.notes.core.model.ToolType
 import it.tratto.notes.feature.editor.document.Camera
 import it.tratto.notes.feature.editor.document.EditorDocument
@@ -33,10 +35,21 @@ interface CanvasListener {
 
     /** The stylus "switch tool" gesture (e.g. double tap on the pen barrel). */
     fun onPenToolSwitch()
+
+    /** A closed lasso drawn on [pageId]; [polygon] is x0, y0, x1, y1, ... in page coordinates. */
+    fun onLasso(pageId: PageId, polygon: FloatArray)
+
+    /** A finger tap on a text box. */
+    fun onTextBoxTapped(id: TextBoxId)
+
+    /** A finger tap on empty paper (clears the selection). */
+    fun onEmptyTap()
 }
 
-/** What the stylus draws right now. */
-data class PenSettings(val type: ToolType, val colorArgb: Int, val size: Float, val erasing: Boolean)
+enum class PenMode { DRAW, ERASE, LASSO }
+
+/** What the stylus does right now. */
+data class PenSettings(val type: ToolType, val colorArgb: Int, val size: Float, val mode: PenMode)
 
 /**
  * Writing surface. Only stylus pointers write or erase (palm rejection: fingers and palms never leave marks);
@@ -57,7 +70,7 @@ class InkCanvasView(context: Context, private val listener: CanvasListener) :
     private val eraserRadiusPx = ERASER_RADIUS_DP * resources.displayMetrics.density
 
     private var document: EditorDocument? = null
-    private var pen = PenSettings(ToolType.BALLPOINT, 0, 3f, erasing = false)
+    private var pen = PenSettings(ToolType.BALLPOINT, 0, 3f, PenMode.DRAW)
     private var colors: CanvasColors? = null
     private var lastVisiblePage = -1
 
@@ -67,6 +80,15 @@ class InkCanvasView(context: Context, private val listener: CanvasListener) :
     private var erasePage = -1
     private var lastEraseX = 0f
     private var lastEraseY = 0f
+    private var lassoPage = -1
+    private val lassoPoints = ArrayList<Float>()
+
+    // Finger tap detection (a tap opens text boxes or clears the selection)
+    private var tapDownX = 0f
+    private var tapDownY = 0f
+    private var tapDownTime = 0L
+    private var tapCandidate = false
+    private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
 
     // Finger navigation state
     private var lastFocusX = 0f
@@ -106,9 +128,10 @@ class InkCanvasView(context: Context, private val listener: CanvasListener) :
         get() = documentView.camera
         set(value) = applyCamera(value)
 
-    fun render(newDocument: EditorDocument, newPen: PenSettings, newColors: CanvasColors) {
+    fun render(newDocument: EditorDocument, newPen: PenSettings, newColors: CanvasColors, selection: SelectionBox?) {
         pen = newPen
         colors = newColors
+        documentView.selection = selection
         if (newDocument !== document) {
             document = newDocument
             documentView.setDocument(newDocument, newColors)
@@ -148,8 +171,16 @@ class InkCanvasView(context: Context, private val listener: CanvasListener) :
             lastFingerCount = 0 // the pen takes over any finger navigation
             stylusPointerId = event.getPointerId(index)
             requestUnbufferedDispatch(event)
-            if (pen.erasing || event.isEraserInput(index)) startErase(event, index) else startStroke(event)
+            when {
+                pen.mode == PenMode.ERASE || event.isEraserInput(index) -> startErase(event, index)
+                pen.mode == PenMode.LASSO -> startLasso(event, index)
+                else -> startStroke(event)
+            }
         } else if (stylusPointerId == NO_POINTER) {
+            tapCandidate = event.actionMasked == MotionEvent.ACTION_DOWN
+            tapDownX = event.getX(index)
+            tapDownY = event.getY(index)
+            tapDownTime = event.eventTime
             resetFingerTracking(event)
         }
     }
@@ -163,8 +194,11 @@ class InkCanvasView(context: Context, private val listener: CanvasListener) :
                 inProgress.addToStroke(event, stylusPointerId, id, predictor.predict())
             } else if (erasePage >= 0) {
                 eraseTo(event.getX(index), event.getY(index))
+            } else if (lassoPage >= 0) {
+                addLassoPoint(event.getX(index), event.getY(index))
             }
         } else {
+            if (tapCandidate && hypot(event.x - tapDownX, event.y - tapDownY) > touchSlop) tapCandidate = false
             navigate(event)
         }
     }
@@ -179,11 +213,17 @@ class InkCanvasView(context: Context, private val listener: CanvasListener) :
                 id != null && canceled -> inProgress.cancelStroke(id, event)
                 id != null -> inProgress.finishStroke(event, pointerId, id)
                 erasePage >= 0 -> listener.onEraseEnd()
+                lassoPage >= 0 && !canceled -> finishLasso()
             }
             strokeId = null
             erasePage = -1
+            clearLasso()
             stylusPointerId = NO_POINTER
         } else if (stylusPointerId == NO_POINTER) {
+            val isTap = tapCandidate && event.actionMasked == MotionEvent.ACTION_UP &&
+                event.eventTime - tapDownTime < TAP_TIMEOUT_MS
+            tapCandidate = false
+            if (isTap) onTap(event.x, event.y)
             resetFingerTracking(event, excludeIndex = index)
         }
     }
@@ -203,6 +243,42 @@ class InkCanvasView(context: Context, private val listener: CanvasListener) :
         lastEraseX = event.getX(index)
         lastEraseY = event.getY(index)
         eraseAtScreen(lastEraseX, lastEraseY)
+    }
+
+    private fun startLasso(event: MotionEvent, index: Int) {
+        val world = toWorld(event.getX(index), event.getY(index))
+        lassoPage = documentView.documentLayout().pageIndexAt(world[1])
+        lassoPoints.clear()
+        addLassoPoint(event.getX(index), event.getY(index))
+    }
+
+    private fun addLassoPoint(x: Float, y: Float) {
+        val world = toWorld(x, y)
+        lassoPoints += world[0]
+        lassoPoints += world[1]
+        documentView.lasso = lassoPoints
+    }
+
+    private fun finishLasso() {
+        val doc = document ?: return
+        val page = doc.pages.getOrNull(lassoPage) ?: return
+        val top = documentView.documentLayout().pageTop(lassoPage)
+        val polygon = FloatArray(lassoPoints.size) { i -> if (i % 2 == 0) lassoPoints[i] else lassoPoints[i] - top }
+        listener.onLasso(page.id, polygon)
+    }
+
+    private fun clearLasso() {
+        lassoPage = -1
+        lassoPoints.clear()
+        documentView.lasso = null
+    }
+
+    private fun onTap(x: Float, y: Float) {
+        val world = toWorld(x, y)
+        val layout = documentView.documentLayout()
+        val pageIndex = layout.pageIndexAt(world[1])
+        val box = if (pageIndex >= 0) documentView.textBoxAt(pageIndex, world[0], world[1] - layout.pageTop(pageIndex)) else null
+        if (box != null) listener.onTextBoxTapped(box) else listener.onEmptyTap()
     }
 
     /** Erases along the segment from the last eraser position, so fast movements leave no gaps. */
@@ -328,6 +404,7 @@ class InkCanvasView(context: Context, private val listener: CanvasListener) :
         if (erasePage >= 0) listener.onEraseEnd()
         strokeId = null
         erasePage = -1
+        clearLasso()
         stylusPointerId = NO_POINTER
     }
 
@@ -352,6 +429,7 @@ class InkCanvasView(context: Context, private val listener: CanvasListener) :
     private companion object {
         const val NO_POINTER = -1
         const val ERASER_RADIUS_DP = 10f
+        const val TAP_TIMEOUT_MS = 300L
 
         /**
          * Lenovo Tab Pen Pro double tap: Bluetooth key with keyCode 601, observed on TB710FU (Android 16) via

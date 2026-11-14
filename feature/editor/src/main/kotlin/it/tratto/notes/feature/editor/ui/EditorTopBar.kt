@@ -19,6 +19,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -57,6 +58,8 @@ internal fun EditorTopBar(
     pageCount: Int,
     currentBackground: PageBackground?,
     actions: PageActions,
+    modelLabel: String,
+    onModelClick: () -> Unit,
     onBack: () -> Unit,
 ) {
     val colors = TrattoTheme.colors
@@ -75,6 +78,9 @@ internal fun EditorTopBar(
         }
         Spacer(Modifier.width(4.dp))
         Text(title, style = MaterialTheme.typography.titleLarge, color = colors.ink, modifier = Modifier.weight(1f))
+        TextButton(onClick = onModelClick) {
+            Text(modelLabel, style = MaterialTheme.typography.labelMedium, color = colors.inkMuted)
+        }
         Text(
             text = stringResource(R.string.editor_page_indicator, pageNumber, pageCount),
             style = MaterialTheme.typography.labelLarge,

@@ -85,6 +85,12 @@ internal fun EditorToolbar(
             onClick = { onSelectTool(EditorTool.Eraser) },
             modifier = Modifier.anchor(ToolbarPanel.ERASER, onAnchor),
         )
+        ToolButton(
+            icon = R.drawable.ic_tool_lasso,
+            label = stringResource(R.string.tool_lasso),
+            selected = tools.tool == EditorTool.Lasso,
+            onClick = { onSelectTool(EditorTool.Lasso) },
+        )
         ToolbarDivider()
         ColorButton(tools, selected = openPanel == ToolbarPanel.COLOR, onClick = { onTogglePanel(ToolbarPanel.COLOR) }, modifier = Modifier.anchor(ToolbarPanel.COLOR, onAnchor))
         SizeButton(tools, selected = openPanel == ToolbarPanel.SIZE, onClick = { onTogglePanel(ToolbarPanel.SIZE) }, modifier = Modifier.anchor(ToolbarPanel.SIZE, onAnchor))

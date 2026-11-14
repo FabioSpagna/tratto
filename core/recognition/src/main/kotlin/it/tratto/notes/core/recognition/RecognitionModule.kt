@@ -10,4 +10,7 @@ import dagger.hilt.components.SingletonComponent
 internal abstract class RecognitionModule {
     @Binds
     abstract fun recognizer(impl: MlKitHandwritingRecognizer): HandwritingRecognizer
+
+    @Binds
+    abstract fun indexScheduler(impl: PageIndexer): IndexScheduler
 }

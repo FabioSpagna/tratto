@@ -10,6 +10,14 @@ import it.tratto.notes.core.data.NotebookContentRepository
 import it.tratto.notes.core.data.NotebookRepository
 import it.tratto.notes.core.data.PenPreferences
 import it.tratto.notes.core.inkcodec.EraserCircle
+import it.tratto.notes.core.inkcodec.SelectionGeometry
+import it.tratto.notes.core.model.Bounds
+import it.tratto.notes.core.model.StrokeId
+import it.tratto.notes.core.model.TextBox
+import it.tratto.notes.core.model.TextBoxId
+import it.tratto.notes.core.recognition.HandwritingRecognizer
+import it.tratto.notes.core.recognition.IndexScheduler
+import it.tratto.notes.core.recognition.ModelState
 import it.tratto.notes.core.model.NotebookId
 import it.tratto.notes.core.model.Page
 import it.tratto.notes.core.model.PageBackground
@@ -43,7 +51,21 @@ data class EditorUiState(
     val canUndo: Boolean = false,
     val canRedo: Boolean = false,
     val toolbarCollapsed: Boolean = false,
+    val selection: Selection? = null,
+    val modelState: ModelState = ModelState.Unknown,
+    val recognitionLanguage: String = "",
+    /** The user must confirm the language model download (it needs network). */
+    val askModelDownload: Boolean = false,
+    val recognizing: Boolean = false,
+    val conversion: Conversion? = null,
+    val editingTextBox: TextBox? = null,
 )
+
+/** Strokes selected with the lasso on one page. */
+data class Selection(val pageId: PageId, val strokeIds: Set<StrokeId>, val bounds: Bounds)
+
+/** Recognized text of the selection, shown to the user before copying or inserting it. */
+data class Conversion(val text: String, val selection: Selection)
 
 /**
  * Editor state holder. Every change is applied in memory first (instant feedback) and then queued for storage
@@ -55,6 +77,8 @@ class EditorViewModel @AssistedInject constructor(
     private val content: NotebookContentRepository,
     notebooks: NotebookRepository,
     private val penPreferences: PenPreferences,
+    private val recognizer: HandwritingRecognizer,
+    private val indexer: IndexScheduler,
 ) : ViewModel() {
     private val notebookId = NotebookId(UUID.fromString(notebookKey))
     private val clock: () -> Long = System::currentTimeMillis
@@ -70,7 +94,15 @@ class EditorViewModel @AssistedInject constructor(
     init {
         viewModelScope.launch {
             val loaded = content.load(notebookId)
-            _state.update { it.copy(document = EditorDocument(loaded.pages, loaded.strokes), loading = false) }
+            _state.update { it.copy(document = EditorDocument(loaded.pages, loaded.strokes, loaded.textBoxes), loading = false) }
+            // Index pages written before the model was available (skipped quickly when already indexed).
+            loaded.strokes.forEach { (pageId, strokes) -> indexer.schedule(pageId, strokes, delayMillis = INITIAL_INDEX_DELAY) }
+        }
+        viewModelScope.launch {
+            recognizer.checkModel()
+            recognizer.modelState.collect { model ->
+                _state.update { it.copy(modelState = model, recognitionLanguage = recognizer.language) }
+            }
         }
         viewModelScope.launch {
             penPreferences.load()?.let { setup -> _state.update { it.copy(tools = it.tools.restoredFrom(setup)) } }
@@ -107,6 +139,7 @@ class EditorViewModel @AssistedInject constructor(
         history.record(edit)
         content.saveStrokeEdit(edit.pageId, edit.removed, edit.added)
         refreshHistory(edit.pageId)
+        indexer.schedule(edit.pageId, _state.value.document.strokesOf(edit.pageId))
     }
 
     fun undo() = replay(history::undo)
@@ -163,6 +196,113 @@ class EditorViewModel @AssistedInject constructor(
         content.movePage(page.id, pages.getOrNull(target - 1)?.id, pages.getOrNull(target + 1)?.id)
     }
 
+    // --- Lasso selection and conversion to text ---
+
+    fun onLasso(pageId: PageId, polygon: FloatArray) {
+        val selected = _state.value.document.strokesOf(pageId).filter { SelectionGeometry.selects(polygon, it) }
+        val selection = selected.takeIf { it.isNotEmpty() }?.let { strokes ->
+            Selection(pageId, strokes.mapTo(HashSet()) { it.id }, SelectionGeometry.boundsOf(strokes))
+        }
+        _state.update { it.copy(selection = selection) }
+    }
+
+    fun clearSelection() = _state.update { it.copy(selection = null) }
+
+    /** Deletes the selected strokes (undoable). */
+    fun deleteSelection() {
+        val selection = _state.value.selection ?: return
+        val removed = _state.value.document.strokesOf(selection.pageId).filter { it.id in selection.strokeIds }
+        val edit = Edit(selection.pageId, removed, emptyList())
+        history.record(edit)
+        applyAndSave(edit)
+        clearSelection()
+    }
+
+    /** Recognizes the selection; asks for the model download first if needed. */
+    fun convertSelection() {
+        val selection = _state.value.selection ?: return
+        when (_state.value.modelState) {
+            ModelState.Ready -> recognize(selection)
+            ModelState.Downloading -> Unit
+            else -> _state.update { it.copy(askModelDownload = true) }
+        }
+    }
+
+    /** From the model indicator: offer the download (or convert if a selection is waiting). */
+    fun convertSelectionOrAskModel() {
+        if (_state.value.selection != null) convertSelection() else _state.update { it.copy(askModelDownload = true) }
+    }
+
+    fun confirmModelDownload() {
+        _state.update { it.copy(askModelDownload = false) }
+        viewModelScope.launch {
+            recognizer.downloadModel()
+            if (recognizer.modelState.value == ModelState.Ready) {
+                _state.value.selection?.let { recognize(it) }
+                _state.value.document.strokes.forEach { (pageId, strokes) -> indexer.schedule(pageId, strokes) }
+            }
+        }
+    }
+
+    fun dismissModelDownload() = _state.update { it.copy(askModelDownload = false) }
+
+    fun dismissConversion() = _state.update { it.copy(conversion = null) }
+
+    /** Inserts the (possibly edited) text as a text box where the handwriting was; optionally removes the handwriting. */
+    fun insertConversion(text: String, replaceHandwriting: Boolean) {
+        val conversion = _state.value.conversion ?: return
+        val bounds = conversion.selection.bounds
+        val box = TextBox(
+            id = TextBoxId.new(),
+            pageId = conversion.selection.pageId,
+            x = bounds.minX,
+            y = bounds.minY,
+            width = (bounds.maxX - bounds.minX).coerceAtLeast(MIN_TEXT_WIDTH),
+            text = text.trim(),
+        )
+        _state.update { it.copy(document = it.document.withTextBox(box), conversion = null) }
+        content.saveTextBox(box)
+        if (replaceHandwriting) {
+            _state.update { it.copy(selection = conversion.selection) }
+            deleteSelection()
+        } else {
+            clearSelection()
+        }
+    }
+
+    // --- Text boxes ---
+
+    fun onTextBoxTapped(id: TextBoxId) {
+        val box = _state.value.document.textBoxes.values.flatten().firstOrNull { it.id == id } ?: return
+        _state.update { it.copy(editingTextBox = box) }
+    }
+
+    fun saveTextBox(text: String) {
+        val box = _state.value.editingTextBox?.copy(text = text.trim()) ?: return
+        _state.update { it.copy(document = it.document.withTextBox(box), editingTextBox = null) }
+        content.saveTextBox(box)
+    }
+
+    fun deleteTextBox() {
+        val box = _state.value.editingTextBox ?: return
+        _state.update { it.copy(document = it.document.withoutTextBox(box), editingTextBox = null) }
+        content.deleteTextBox(box.id)
+    }
+
+    fun dismissTextBox() = _state.update { it.copy(editingTextBox = null) }
+
+    private fun recognize(selection: Selection) {
+        _state.update { it.copy(recognizing = true) }
+        viewModelScope.launch {
+            val strokes = _state.value.document.strokesOf(selection.pageId).filter { it.id in selection.strokeIds }
+            var previous = ""
+            val text = SelectionGeometry.groupIntoLines(strokes).mapNotNull { line ->
+                recognizer.recognize(line, preContext = previous)?.also { previous = it }
+            }.joinToString("\n")
+            _state.update { it.copy(recognizing = false, conversion = Conversion(text, selection)) }
+        }
+    }
+
     /** Changes the pen setup and remembers it for the next time the editor opens. */
     private fun updateTools(transform: (ToolState) -> ToolState) {
         _state.update { it.copy(tools = transform(it.tools)) }
@@ -180,6 +320,7 @@ class EditorViewModel @AssistedInject constructor(
         _state.update { it.copy(document = it.document.apply(edit)) }
         content.saveStrokeEdit(edit.pageId, edit.removed, edit.added)
         refreshHistory(edit.pageId)
+        indexer.schedule(edit.pageId, _state.value.document.strokesOf(edit.pageId))
     }
 
     /** Writing on the last page appends a new blank page with the same paper. */
@@ -190,6 +331,11 @@ class EditorViewModel @AssistedInject constructor(
 
     private fun refreshHistory(pageId: PageId) = _state.update {
         it.copy(activePageId = pageId, canUndo = history.canUndo(pageId), canRedo = history.canRedo(pageId))
+    }
+
+    private companion object {
+        const val INITIAL_INDEX_DELAY = 10_000L
+        const val MIN_TEXT_WIDTH = 240f
     }
 
     @AssistedFactory

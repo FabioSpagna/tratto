@@ -3,6 +3,7 @@ package it.tratto.notes.feature.editor.document
 import it.tratto.notes.core.model.Page
 import it.tratto.notes.core.model.PageId
 import it.tratto.notes.core.model.Stroke
+import it.tratto.notes.core.model.TextBox
 
 /**
  * One change to a page: strokes removed and strokes added. Every editing action (pen stroke, eraser gesture,
@@ -17,6 +18,7 @@ data class Edit(val pageId: PageId, val removed: List<Stroke>, val added: List<S
 data class EditorDocument(
     val pages: List<Page>,
     val strokes: Map<PageId, List<Stroke>> = emptyMap(),
+    val textBoxes: Map<PageId, List<TextBox>> = emptyMap(),
 ) {
     fun strokesOf(pageId: PageId): List<Stroke> = strokes[pageId].orEmpty()
 
@@ -31,6 +33,14 @@ data class EditorDocument(
     }
 
     fun withPageAppended(page: Page = Page(PageId.new())): EditorDocument = copy(pages = pages + page)
+
+    fun textBoxesOf(pageId: PageId): List<TextBox> = textBoxes[pageId].orEmpty()
+
+    fun withTextBox(box: TextBox): EditorDocument =
+        copy(textBoxes = textBoxes + (box.pageId to (textBoxesOf(box.pageId).filterNot { it.id == box.id } + box)))
+
+    fun withoutTextBox(box: TextBox): EditorDocument =
+        copy(textBoxes = textBoxes + (box.pageId to textBoxesOf(box.pageId).filterNot { it.id == box.id }))
 
     fun withPage(page: Page): EditorDocument = copy(pages = pages.map { if (it.id == page.id) page else it })
 

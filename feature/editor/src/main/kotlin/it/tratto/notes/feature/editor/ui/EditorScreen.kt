@@ -4,10 +4,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -21,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import it.tratto.notes.core.model.PageBackground
+import it.tratto.notes.core.recognition.ModelState
 import it.tratto.notes.feature.editor.EditorViewModel
 import it.tratto.notes.feature.editor.tools.EditorTool
 
@@ -60,6 +63,10 @@ fun EditorScreen(
                 pageCount = pageCount,
                 currentBackground = state.document.pages.getOrNull(visiblePage)?.background,
                 actions = pageActions,
+                modelLabel = modelStatusLabel(state.modelState, state.recognitionLanguage),
+                onModelClick = {
+                    if (state.modelState != ModelState.Ready && state.modelState != ModelState.Downloading) viewModel.convertSelectionOrAskModel()
+                },
                 onBack = onBack,
             )
             Row(Modifier.safeDrawingPadding().padding(8.dp), verticalAlignment = Alignment.Top) {
@@ -98,6 +105,29 @@ fun EditorScreen(
                     }
                 }
             }
+        }
+        if (state.selection != null) {
+            SelectionBar(
+                recognizing = state.recognizing,
+                onConvert = viewModel::convertSelection,
+                onDelete = viewModel::deleteSelection,
+                onCancel = viewModel::clearSelection,
+                modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 24.dp),
+            )
+        }
+    }
+
+    if (state.askModelDownload) {
+        ModelDownloadDialog(state.recognitionLanguage, onConfirm = viewModel::confirmModelDownload, onDismiss = viewModel::dismissModelDownload)
+    }
+    state.conversion?.let { conversion ->
+        key(conversion) {
+            ConversionDialog(conversion.text, onInsert = viewModel::insertConversion, onDismiss = viewModel::dismissConversion)
+        }
+    }
+    state.editingTextBox?.let { box ->
+        key(box.id) {
+            TextBoxDialog(box.text, onSave = viewModel::saveTextBox, onDelete = viewModel::deleteTextBox, onDismiss = viewModel::dismissTextBox)
         }
     }
 }

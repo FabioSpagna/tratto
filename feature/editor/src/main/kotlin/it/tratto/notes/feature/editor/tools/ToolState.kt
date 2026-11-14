@@ -7,6 +7,9 @@ import it.tratto.notes.feature.editor.document.EraserMode
 sealed interface EditorTool {
     data class Draw(val type: ToolType) : EditorTool
     data object Eraser : EditorTool
+
+    /** Selects handwriting with a freehand loop (for conversion to text). */
+    data object Lasso : EditorTool
 }
 
 /** Color and size preset remembered per drawing tool (docs/DESIGN.md: each tool remembers its own). */

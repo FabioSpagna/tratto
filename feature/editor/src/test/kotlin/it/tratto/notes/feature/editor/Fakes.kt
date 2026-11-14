@@ -10,12 +10,16 @@ import it.tratto.notes.core.model.NotebookId
 import it.tratto.notes.core.model.Page
 import it.tratto.notes.core.model.PageId
 import it.tratto.notes.core.model.Stroke
+import it.tratto.notes.core.recognition.HandwritingRecognizer
+import it.tratto.notes.core.recognition.IndexScheduler
+import it.tratto.notes.core.recognition.ModelState
 import it.tratto.notes.core.model.TextBox
 import it.tratto.notes.core.model.TextBoxId
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
@@ -65,7 +69,21 @@ class FakePenPreferences(var stored: PenSetup? = null) : PenPreferences {
     override suspend fun save(setup: PenSetup) { stored = setup }
 }
 
+class FakeRecognizer(var result: String = "ciao") : HandwritingRecognizer {
+    override val language = "it"
+    override val modelState = MutableStateFlow<ModelState>(ModelState.Ready)
+    var downloads = 0
+    override suspend fun checkModel() = Unit
+    override suspend fun downloadModel() { downloads++; modelState.value = ModelState.Ready }
+    override suspend fun recognize(strokes: List<Stroke>, preContext: String) = result
+}
+
+class FakeIndexer : IndexScheduler {
+    val scheduled = mutableListOf<PageId>()
+    override fun schedule(pageId: PageId, strokes: List<Stroke>, delayMillis: Long) { scheduled += pageId }
+}
+
 const val INITIAL_PAGES = 2
 
-fun newViewModel(content: FakeContentRepository = FakeContentRepository(INITIAL_PAGES), pen: FakePenPreferences = FakePenPreferences()) =
-    EditorViewModel(UUID.randomUUID().toString(), content, FakeNotebookRepository(), pen)
+fun newViewModel(content: FakeContentRepository = FakeContentRepository(INITIAL_PAGES), pen: FakePenPreferences = FakePenPreferences(), recognizer: FakeRecognizer = FakeRecognizer()) =
+    EditorViewModel(UUID.randomUUID().toString(), content, FakeNotebookRepository(), pen, recognizer, FakeIndexer())
