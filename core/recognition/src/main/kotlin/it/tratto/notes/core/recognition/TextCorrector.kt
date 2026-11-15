@@ -1,6 +1,7 @@
 package it.tratto.notes.core.recognition
 
 import android.content.Context
+import android.util.Log
 import android.view.textservice.SentenceSuggestionsInfo
 import android.view.textservice.SpellCheckerSession
 import android.view.textservice.SuggestionsInfo
@@ -72,6 +73,7 @@ internal class SystemSpellCorrector @Inject constructor(@ApplicationContext priv
             val start = info.getOffsetAt(i)
             val end = start + info.getLengthAt(i)
             if (start < 0 || end > builder.length) continue
+            Log.d(TAG, "spell '${builder.substring(start, end)}' -> '${suggestions.getSuggestionAt(0)}'")
             builder.replace(start, end, suggestions.getSuggestionAt(0))
         }
         return builder.toString()
@@ -80,5 +82,6 @@ internal class SystemSpellCorrector @Inject constructor(@ApplicationContext priv
     private companion object {
         const val SUGGESTIONS = 3
         const val TIMEOUT_MS = 3_000L
+        const val TAG = "TrattoRecognition"
     }
 }

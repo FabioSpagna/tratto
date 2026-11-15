@@ -1,6 +1,7 @@
 package it.tratto.notes.feature.editor
 
 import android.content.Intent
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.assisted.Assisted
@@ -213,11 +214,15 @@ class EditorViewModel @AssistedInject constructor(
      */
     private fun scheduleAutoConvert(stroke: Stroke) {
         if (_state.value.modelState != ModelState.Ready) return
-        if (startsAnotherLine(stroke)) flushAutoConvert()
+        if (startsAnotherLine(stroke)) {
+            Log.d(TAG, "auto: stroke starts another line -> convert pending (${autoPending.size} strokes)")
+            flushAutoConvert()
+        }
         autoPending[stroke.id] = stroke.pageId
         autoJob?.cancel()
         autoJob = viewModelScope.launch {
             delay(AUTO_CONVERT_DELAY)
+            Log.d(TAG, "auto: pause ${AUTO_CONVERT_DELAY} ms -> convert pending (${autoPending.size} strokes)")
             flushAutoConvert()
         }
     }
@@ -226,9 +231,11 @@ class EditorViewModel @AssistedInject constructor(
         val pageId = autoPending.values.firstOrNull() ?: return false
         if (pageId != stroke.pageId) return true
         val pending = _state.value.document.strokesOf(pageId).filter { it.id in autoPending }
+        val b = stroke.points.bounds()
+        // Accents, "i" dots and "t" bars are added after the word: they finish the line, never start another one.
+        if (SelectionGeometry.isMark(b, SelectionGeometry.typicalHeight(pending))) return false
         val line = SelectionGeometry.groupIntoLines(pending).lastOrNull() ?: return false
         val current = SelectionGeometry.boundsOf(line)
-        val b = stroke.points.bounds()
         return (b.minY + b.maxY) / 2 > current.maxY || b.maxY < current.minY
     }
 
@@ -250,8 +257,10 @@ class EditorViewModel @AssistedInject constructor(
         val pageStrokes = _state.value.document.strokesOf(pageId).filter { it.tool != ToolType.HIGHLIGHTER }
         val selected = pageStrokes.filter { it.id in ids }
         val strokes = if (keepDrawings) DrawingFilter.split(selected, pageStrokes, profile.usualHeight()).text else selected
+        Log.d(TAG, "convert: selected=${selected.size} kept as text=${strokes.size} usualLineHeight=${profile.usualHeight()}")
         if (strokes.isEmpty()) return false
         val lines = recognizeLines(pageId, strokes)
+        Log.d(TAG, "convert: ${lines.size} line(s): " + lines.joinToString { "'${it.text}' ${it.style} h=${(it.bounds.maxY - it.bounds.minY).toInt()}" })
         if (lines.isEmpty()) return false
         placeText(pageId, strokes, lines)
         return true
@@ -263,6 +272,7 @@ class EditorViewModel @AssistedInject constructor(
         return groups.mapNotNull { line ->
             val raw = recognizer.recognize(line, preContext = context) ?: return@mapNotNull null
             val text = corrector.correct(raw, recognizer.language).trim()
+            Log.d(TAG, "line: ${line.size} strokes raw='$raw' corrected='$text'")
             if (text.isEmpty()) return@mapNotNull null
             context = "$context $text".takeLast(PRE_CONTEXT_CHARS)
             ConvertedLine(text, SelectionGeometry.boundsOf(line), profile.classify(line))
@@ -299,6 +309,7 @@ class EditorViewModel @AssistedInject constructor(
                 text = markdown,
             )
         }
+        Log.d(TAG, "place: " + (continuation?.let { "append to '${it.box.text.takeLast(30)}' with '${it.separator}'" } ?: "new box") + " -> '${addedBox.text}'")
         val edit = Edit(pageId, strokes, emptyList(), textBoxesAdded = listOf(addedBox), textBoxesRemoved = listOfNotNull(removedBox))
         history.record(edit)
         applyAndSave(edit)
@@ -553,6 +564,7 @@ class EditorViewModel @AssistedInject constructor(
         const val MIN_TEXT_WIDTH = 240f
         const val AUTO_CONVERT_DELAY = 2_500L
         const val PRE_CONTEXT_CHARS = 40
+        const val TAG = "TrattoConvert"
         const val PROFILE_SEED_STROKES = 400
         const val MIME_PDF = "application/pdf"
         const val MIME_TEXT = "text/plain"

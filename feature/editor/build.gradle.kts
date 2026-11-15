@@ -5,6 +5,8 @@ plugins {
 }
 
 android {
+    // android.util.Log (conversion debug logs) returns defaults in JVM unit tests
+    testOptions.unitTests.isReturnDefaultValues = true
     namespace = "it.tratto.notes.feature.editor"
 }
 

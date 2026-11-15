@@ -33,25 +33,64 @@ object SelectionGeometry {
 
     /**
      * Groups strokes into text lines: strokes whose vertical extents overlap enough with a line join it.
+     * Marks (accents, "i" dots, "t" bars), often written later and above the letters, join the line of the
+     * letter they sit on instead of starting a line of their own.
      * Lines are returned top to bottom, strokes inside a line left to right.
      */
     fun groupIntoLines(strokes: List<Stroke>): List<List<Stroke>> {
+        val typical = typicalHeight(strokes)
+        val (marks, letters) = strokes.partition { isMark(it.points.bounds(), typical) }
         val lines = mutableListOf<MutableList<Stroke>>()
         val lineBounds = mutableListOf<Bounds>()
-        for (stroke in strokes.sortedBy { it.points.bounds().minY }) {
+        fun add(index: Int, stroke: Stroke, b: Bounds) {
+            lines[index] += stroke
+            val l = lineBounds[index]
+            lineBounds[index] = Bounds(minOf(l.minX, b.minX), minOf(l.minY, b.minY), maxOf(l.maxX, b.maxX), maxOf(l.maxY, b.maxY))
+        }
+        for (stroke in letters.sortedBy { it.points.bounds().minY }) {
             val b = stroke.points.bounds()
             val index = lineBounds.indexOfFirst { overlapRatio(it, b) >= 0.5f }
             if (index < 0) {
                 lines += mutableListOf(stroke)
                 lineBounds += b
             } else {
-                lines[index] += stroke
-                val l = lineBounds[index]
-                lineBounds[index] = Bounds(minOf(l.minX, b.minX), minOf(l.minY, b.minY), maxOf(l.maxX, b.maxX), maxOf(l.maxY, b.maxY))
+                add(index, stroke, b)
+            }
+        }
+        for (mark in marks) {
+            val b = mark.points.bounds()
+            val index = markLine(lineBounds, b, typical)
+            if (index < 0) {
+                lines += mutableListOf(mark)
+                lineBounds += b
+            } else {
+                add(index, mark, b)
             }
         }
         return lines.indices.sortedBy { lineBounds[it].minY }.map { i -> lines[i].sortedBy { it.points.bounds().minX } }
     }
+
+    /** A small stroke (accent, dot, bar) compared to the median stroke height. */
+    fun isMark(b: Bounds, typicalHeight: Float): Boolean =
+        typicalHeight > 0f && maxOf(b.maxX - b.minX, b.maxY - b.minY) < typicalHeight * MARK_SIZE
+
+    /** Median height of [strokes]; 0 when empty. */
+    fun typicalHeight(strokes: List<Stroke>): Float =
+        strokes.map { it.points.bounds().let { b -> b.maxY - b.minY } }.sorted().getOrNull(strokes.size / 2) ?: 0f
+
+    /** The line a mark belongs to: horizontally over it, vertically on it or just above/below; -1 if none. */
+    private fun markLine(lineBounds: List<Bounds>, b: Bounds, typical: Float): Int {
+        val cx = (b.minX + b.maxX) / 2
+        val cy = (b.minY + b.maxY) / 2
+        return lineBounds.indices
+            .filter { i -> lineBounds[i].let { cx >= it.minX - typical && cx <= it.maxX + typical } }
+            .map { i -> i to lineBounds[i].let { l -> if (cy < l.minY) l.minY - cy else if (cy > l.maxY) cy - l.maxY else 0f } }
+            .filter { (_, distance) -> distance <= typical * MARK_REACH }
+            .minByOrNull { it.second }?.first ?: -1
+    }
+
+    private const val MARK_SIZE = 0.45f
+    private const val MARK_REACH = 1.2f
 
     /**
      * A strike-through gesture: an almost straight, almost horizontal line, long enough to be deliberate.

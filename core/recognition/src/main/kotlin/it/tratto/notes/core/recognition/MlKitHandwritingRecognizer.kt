@@ -84,9 +84,16 @@ internal class MlKitHandwritingRecognizer @Inject constructor() : HandwritingRec
         mutex.withLock {
             val client = recognizer ?: DigitalInkRecognition.getClient(DigitalInkRecognizerOptions.builder(model!!).build())
                 .also { recognizer = it }
-            runCatching { client.recognize(ink, context).await() }
+            val result = runCatching { client.recognize(ink, context).await() }
                 .onFailure { Log.w(TAG, "Recognition failed", it) }
-                .getOrNull()?.candidates?.firstOrNull()?.text?.takeIf { it.isNotBlank() }
+                .getOrNull()
+            Log.d(
+                TAG,
+                "recognize strokes=${strokes.size} area=${(bounds.maxX - bounds.minX).toInt()}x${(bounds.maxY - bounds.minY).toInt()} " +
+                    "preContext='${preContext.takeLast(PRE_CONTEXT_CHARS)}' candidates=" +
+                    result?.candidates?.joinToString { "'${it.text}'(${it.score})" },
+            )
+            result?.candidates?.firstOrNull()?.text?.takeIf { it.isNotBlank() }
         }
     }
 
