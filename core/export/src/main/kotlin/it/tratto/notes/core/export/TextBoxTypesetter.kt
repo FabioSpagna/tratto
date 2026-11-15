@@ -1,0 +1,84 @@
+package it.tratto.notes.core.export
+
+import android.graphics.Paint
+import android.graphics.Typeface
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.StaticLayout
+import android.text.TextPaint
+import android.text.style.MetricAffectingSpan
+import android.text.style.RelativeSizeSpan
+import it.tratto.notes.core.model.Markdown
+import it.tratto.notes.core.model.MdStyle
+import it.tratto.notes.core.model.TextBox
+
+/** Laid-out size of a text box in page units (how much of the page its text covers). */
+interface TextBoxMetrics {
+    fun height(box: TextBox): Float
+
+    /** Width of the longest laid-out line (≤ the box width). */
+    fun textWidth(box: TextBox): Float
+}
+
+/**
+ * Lays out a text box's markdown as it appears on the page and in the PDF (markers hidden, headings larger,
+ * bold through the variable font's weight axis). Same result everywhere, so the editor and the export match.
+ */
+class TextBoxTypesetter(typeface: Typeface?) : TextBoxMetrics {
+
+    private val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { this.typeface = typeface }
+
+    fun layout(box: TextBox, color: Int): StaticLayout {
+        val styled = Markdown.render(box.text)
+        val text = SpannableString(styled.text)
+        styled.spans.forEach { span ->
+            styleSpan(span.style)?.let { text.setSpan(it, span.start, span.end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE) }
+            if (span.style == MdStyle.HEADING1 || span.style == MdStyle.HEADING2) {
+                text.setSpan(RelativeSizeSpan(headingScale(span.style)), span.start, span.end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
+        }
+        val linePaint = TextPaint(paint).apply {
+            textSize = box.fontSize
+            this.color = color
+        }
+        return StaticLayout.Builder.obtain(text, 0, text.length, linePaint, box.width.toInt().coerceAtLeast(1))
+            .setLineSpacing(0f, LINE_SPACING)
+            .build()
+    }
+
+    override fun height(box: TextBox): Float = layout(box, 0).height.toFloat()
+
+    override fun textWidth(box: TextBox): Float = layout(box, 0).let { l -> (0 until l.lineCount).maxOfOrNull { l.getLineWidth(it) } ?: 0f }
+
+    private fun styleSpan(style: MdStyle): MetricAffectingSpan? = when (style) {
+        MdStyle.BOLD -> WeightSpan(BOLD_WEIGHT, italic = false)
+        MdStyle.ITALIC -> WeightSpan(null, italic = true)
+        MdStyle.HEADING1, MdStyle.HEADING2 -> WeightSpan(HEADING_WEIGHT, italic = false)
+        MdStyle.BULLET, MdStyle.MARKUP -> null
+    }
+
+    /** Weight via the 'wght' axis of the bundled variable font; italic as a slant (Inter has no italic axis). */
+    private class WeightSpan(private val weight: Int?, private val italic: Boolean) : MetricAffectingSpan() {
+        override fun updateMeasureState(paint: TextPaint) = apply(paint)
+
+        override fun updateDrawState(paint: TextPaint) = apply(paint)
+
+        private fun apply(paint: TextPaint) {
+            weight?.let { paint.fontVariationSettings = "'wght' $it" }
+            if (italic) paint.textSkewX = ITALIC_SKEW
+        }
+    }
+
+    companion object {
+        const val LINE_SPACING = 1.15f
+        const val BOLD_WEIGHT = 700
+        const val HEADING_WEIGHT = 650
+        const val ITALIC_SKEW = -0.2f
+
+        fun headingScale(style: MdStyle): Float = when (style) {
+            MdStyle.HEADING1 -> 1.6f
+            MdStyle.HEADING2 -> 1.3f
+            else -> 1f
+        }
+    }
+}

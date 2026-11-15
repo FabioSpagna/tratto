@@ -7,7 +7,7 @@ import android.graphics.DashPathEffect
 import android.graphics.Paint
 import android.graphics.Path
 import android.text.StaticLayout
-import android.text.TextPaint
+import it.tratto.notes.core.export.TextBoxTypesetter
 import android.view.View
 import androidx.core.content.res.ResourcesCompat
 import androidx.core.graphics.withMatrix
@@ -51,9 +51,8 @@ internal class DocumentView(context: Context) : View(context) {
     private val patternPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND }
 
     // Simple sans font (Inter, bundled) for typed text, regardless of the vendor's system font.
-    private val textPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-        typeface = ResourcesCompat.getFont(context, it.tratto.notes.core.designsystem.R.font.inter_variable)
-    }
+    private val typesetter = TextBoxTypesetter(ResourcesCompat.getFont(context, it.tratto.notes.core.designsystem.R.font.inter_variable))
+    private var textColor = 0
     private val textLayouts = HashMap<TextBoxId, Pair<TextBox, StaticLayout>>()
     private val outlinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val lassoPath = Path()
@@ -112,7 +111,7 @@ internal class DocumentView(context: Context) : View(context) {
             paperPaint.color = newColors.paper
             borderPaint.color = newColors.hairline
             patternPaint.color = newColors.hairline
-            textPaint.color = newColors.darkInk
+            textColor = newColors.darkInk
             textLayouts.clear()
         }
         if (newDocument !== document) {
@@ -201,10 +200,7 @@ internal class DocumentView(context: Context) : View(context) {
     /** Wrapped text layout of a box in page units, cached until the box or the theme changes. */
     private fun layoutOf(box: TextBox): StaticLayout {
         textLayouts[box.id]?.takeIf { it.first == box }?.let { return it.second }
-        textPaint.textSize = box.fontSize
-        val layout = StaticLayout.Builder.obtain(box.text, 0, box.text.length, TextPaint(textPaint), box.width.toInt().coerceAtLeast(1))
-            .setLineSpacing(0f, 1.15f)
-            .build()
+        val layout = typesetter.layout(box, textColor)
         textLayouts[box.id] = box to layout
         return layout
     }

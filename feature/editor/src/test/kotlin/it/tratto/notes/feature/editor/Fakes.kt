@@ -113,4 +113,12 @@ class FakeExporter : NotebookExporter {
 const val INITIAL_PAGES = 2
 
 fun newViewModel(content: FakeContentRepository = FakeContentRepository(INITIAL_PAGES), pen: FakePenPreferences = FakePenPreferences(), recognizer: FakeRecognizer = FakeRecognizer(), settings: FakeSettings = FakeSettings()) =
-    EditorViewModel(UUID.randomUUID().toString(), content, FakeNotebookRepository(), pen, recognizer, FakeIndexer(), FakeCorrector(), settings, FakeExporter())
+    EditorViewModel(UUID.randomUUID().toString(), content, FakeNotebookRepository(), pen, recognizer, FakeIndexer(), FakeCorrector(), settings, FakeExporter(), FakeTextMetrics())
+
+/** One laid-out line per text line, as tall as the body line height; width from a fixed character advance. */
+class FakeTextMetrics : it.tratto.notes.core.export.TextBoxMetrics {
+    override fun height(box: it.tratto.notes.core.model.TextBox): Float = (box.text.count { it == '\n' } + 1) * box.fontSize * 1.15f
+
+    override fun textWidth(box: it.tratto.notes.core.model.TextBox): Float =
+        (box.text.lines().maxOf { it.length } * box.fontSize * 0.55f).coerceAtMost(box.width)
+}

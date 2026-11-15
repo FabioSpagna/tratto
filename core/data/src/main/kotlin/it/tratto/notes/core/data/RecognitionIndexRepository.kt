@@ -5,6 +5,7 @@ import it.tratto.notes.core.database.RecognitionDao
 import it.tratto.notes.core.database.RecognizedSegmentEntity
 import it.tratto.notes.core.database.TextBoxDao
 import it.tratto.notes.core.model.Bounds
+import it.tratto.notes.core.model.Markdown
 import it.tratto.notes.core.model.NotebookId
 import it.tratto.notes.core.model.PageId
 import it.tratto.notes.core.model.RecognizedSegment
@@ -64,7 +65,7 @@ internal class OfflineRecognitionIndexRepository @Inject constructor(
             val bounds = Bounds(box.x, box.y, box.x + box.width, box.y + lines * box.fontSize * 1.2f)
             SearchResult(
                 NotebookId(UUID.fromString(hit.notebookId)), hit.notebookTitle, hit.pageIndex,
-                RecognizedSegment(PageId(UUID.fromString(box.pageId)), bounds, box.text),
+                RecognizedSegment(PageId(UUID.fromString(box.pageId)), bounds, Markdown.plain(box.text)),
             )
         }
         return (handwritten + typed).sortedWith(compareBy({ it.notebookTitle }, { it.pageIndex }, { it.segment.bounds.minY }))

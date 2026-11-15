@@ -39,6 +39,13 @@ import it.tratto.notes.feature.editor.tools.ToolState
 import it.tratto.notes.feature.editor.tools.restoredFrom
 import it.tratto.notes.feature.editor.tools.toPenSetup
 import it.tratto.notes.core.export.NotebookExporter
+import it.tratto.notes.core.export.TextBoxMetrics
+import it.tratto.notes.core.model.Markdown
+import it.tratto.notes.feature.editor.text.ConvertedLine
+import it.tratto.notes.feature.editor.text.HandwritingProfile
+import it.tratto.notes.feature.editor.text.TextPlacement
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.io.File
 import java.util.UUID
 import kotlinx.coroutines.Job
@@ -102,12 +109,15 @@ class EditorViewModel @AssistedInject constructor(
     private val corrector: TextCorrector,
     private val settings: AppSettings,
     private val exporter: NotebookExporter,
+    private val metrics: TextBoxMetrics,
 ) : ViewModel() {
-    /** Strokes written since the last automatic conversion, and the text box they would continue. */
+    /** Strokes written since the last automatic conversion (one line at a time). */
     private val autoPending = LinkedHashMap<StrokeId, PageId>()
     private var autoJob: Job? = null
-    private var lastAutoBox: TextBoxId? = null
     private val erasedBoxes = LinkedHashMap<TextBoxId, TextBox>()
+    private val profile = HandwritingProfile()
+    /** One conversion at a time: each one may extend the paragraph the previous one created. */
+    private val conversion = Mutex()
     private val notebookId = NotebookId(UUID.fromString(notebookKey))
     private val clock: () -> Long = System::currentTimeMillis
     private val history = UndoHistory()
@@ -123,6 +133,7 @@ class EditorViewModel @AssistedInject constructor(
         viewModelScope.launch {
             val loaded = content.load(notebookId)
             _state.update { it.copy(document = EditorDocument(loaded.pages, loaded.strokes, loaded.textBoxes), loading = false) }
+            profile.observe(loaded.strokes.values.flatten().filter { it.tool != ToolType.HIGHLIGHTER }.takeLast(PROFILE_SEED_STROKES))
             // Index pages written before the model was available (skipped quickly when already indexed).
             loaded.strokes.forEach { (pageId, strokes) -> indexer.schedule(pageId, strokes, delayMillis = INITIAL_INDEX_DELAY) }
         }
@@ -185,11 +196,8 @@ class EditorViewModel @AssistedInject constructor(
         _state.update { it.copy(selection = Selection(pageId, line.mapTo(HashSet()) { s -> s.id }, SelectionGeometry.boundsOf(line))) }
     }
 
-    private fun boxBounds(box: TextBox): Bounds {
-        val lines = box.text.lines()
-        val textWidth = (lines.maxOf { it.length } * box.fontSize * CHAR_WIDTH).coerceAtMost(box.width)
-        return Bounds(box.x, box.y, box.x + textWidth, box.y + lines.size * box.fontSize * LINE_HEIGHT)
-    }
+    private fun boxBounds(box: TextBox): Bounds =
+        Bounds(box.x, box.y, box.x + metrics.textWidth(box), box.y + metrics.height(box))
 
     // --- Automatic conversion (handwriting → text a moment after the pen stops) ---
 
@@ -198,50 +206,96 @@ class EditorViewModel @AssistedInject constructor(
         if (enabled && _state.value.modelState != ModelState.Ready) _state.update { it.copy(askModelDownload = true) }
     }
 
+    /**
+     * Converts whole lines, so the recognizer sees each line in context: a line is converted when the pen moves
+     * on to another line (or page), or after a pause longer than a thinking break.
+     */
     private fun scheduleAutoConvert(stroke: Stroke) {
         if (_state.value.modelState != ModelState.Ready) return
+        if (startsAnotherLine(stroke)) flushAutoConvert()
         autoPending[stroke.id] = stroke.pageId
         autoJob?.cancel()
         autoJob = viewModelScope.launch {
             delay(AUTO_CONVERT_DELAY)
-            convertPending()
+            flushAutoConvert()
         }
     }
 
-    private suspend fun convertPending() {
-        val byPage = autoPending.entries.groupBy({ it.value }, { it.key })
+    private fun startsAnotherLine(stroke: Stroke): Boolean {
+        val pageId = autoPending.values.firstOrNull() ?: return false
+        if (pageId != stroke.pageId) return true
+        val pending = _state.value.document.strokesOf(pageId).filter { it.id in autoPending }
+        val line = SelectionGeometry.groupIntoLines(pending).lastOrNull() ?: return false
+        val current = SelectionGeometry.boundsOf(line)
+        val b = stroke.points.bounds()
+        return (b.minY + b.maxY) / 2 > current.maxY || b.maxY < current.minY
+    }
+
+    /** Converts what is pending in its own job, so a new stroke never cancels a conversion halfway. */
+    private fun flushAutoConvert() {
+        autoJob?.cancel()
+        val batch = autoPending.entries.groupBy({ it.value }, { it.key })
         autoPending.clear()
-        for ((pageId, ids) in byPage) {
-            val idSet = ids.toSet()
-            val strokes = _state.value.document.strokesOf(pageId).filter { it.id in idSet }
-            if (strokes.isEmpty()) continue
-            val previous = lastAutoBox?.let { id -> _state.value.document.textBoxesOf(pageId).firstOrNull { it.id == id } }
-            var context = previous?.text.orEmpty()
-            val raw = SelectionGeometry.groupIntoLines(strokes).mapNotNull { line ->
-                recognizer.recognize(line, preContext = context)?.also { context = it }
-            }.joinToString(" ")
-            val text = corrector.correct(raw, recognizer.language).trim()
-            if (text.isEmpty()) continue
-            val bounds = SelectionGeometry.boundsOf(strokes)
-            val selection = Selection(pageId, idSet, bounds)
-            if (previous != null && continuesLine(previous, bounds)) {
-                val merged = previous.copy(
-                    text = previous.text + " " + text,
-                    width = maxOf(previous.width, bounds.maxX - previous.x),
-                )
-                commitTextEdit(selection, removedBox = previous, addedBox = merged)
-            } else {
-                commitTextEdit(selection, removedBox = null, addedBox = newTextBox(selection, text))
-            }
+        batch.forEach { (pageId, ids) ->
+            viewModelScope.launch { conversion.withLock { convertStrokes(pageId, ids.toSet()) } }
         }
     }
 
-    /** True when [bounds] sits on the same line as [box] and to its right (or wraps just below it). */
-    private fun continuesLine(box: TextBox, bounds: Bounds): Boolean {
-        val lines = box.text.count { it == '\n' } + 1 + (box.text.length * box.fontSize * 0.5f / box.width).toInt()
-        val bottom = box.y + lines * box.fontSize * LINE_HEIGHT
-        val overlapsVertically = bounds.minY <= bottom + box.fontSize && bounds.maxY >= box.y
-        return overlapsVertically && bounds.minX >= box.x - box.fontSize
+    /** Recognizes [ids] line by line and places the text; false when nothing was recognized. */
+    private suspend fun convertStrokes(pageId: PageId, ids: Set<StrokeId>): Boolean {
+        val strokes = _state.value.document.strokesOf(pageId).filter { it.id in ids }
+        if (strokes.isEmpty()) return false
+        val lines = recognizeLines(pageId, strokes)
+        if (lines.isEmpty()) return false
+        placeText(pageId, strokes, lines)
+        return true
+    }
+
+    private suspend fun recognizeLines(pageId: PageId, strokes: List<Stroke>): List<ConvertedLine> {
+        val groups = SelectionGeometry.groupIntoLines(strokes)
+        var context = textBefore(pageId, SelectionGeometry.boundsOf(groups.first()))
+        return groups.mapNotNull { line ->
+            val raw = recognizer.recognize(line, preContext = context) ?: return@mapNotNull null
+            val text = corrector.correct(raw, recognizer.language).trim()
+            if (text.isEmpty()) return@mapNotNull null
+            context = "$context $text".takeLast(PRE_CONTEXT_CHARS)
+            ConvertedLine(text, SelectionGeometry.boundsOf(line), profile.classify(line))
+        }
+    }
+
+    /** Typed text just above [bounds] on the page: the recognizer's context for the first line. */
+    private fun textBefore(pageId: PageId, bounds: Bounds): String =
+        _state.value.document.textBoxesOf(pageId)
+            .filter { it.y <= bounds.minY }
+            .maxByOrNull { it.y }
+            ?.let { Markdown.plain(it.text).takeLast(PRE_CONTEXT_CHARS) }
+            .orEmpty()
+
+    /**
+     * Replaces the handwriting with markdown text in one undoable step: appended to the paragraph it continues,
+     * or as a new paragraph where it was written, always at the body size (headings scale from it).
+     */
+    private fun placeText(pageId: PageId, strokes: List<Stroke>, lines: List<ConvertedLine>) {
+        val markdown = TextPlacement.join(lines)
+        val bounds = SelectionGeometry.boundsOf(strokes)
+        val boxes = _state.value.document.textBoxesOf(pageId)
+        val continuation = TextPlacement.continuation(boxes, lines.first(), TextPlacement.markdownOf(lines.first()), metrics::height)
+        val (removedBox, addedBox) = if (continuation != null) {
+            val box = continuation.box
+            box to box.copy(text = box.text + continuation.separator + markdown, width = maxOf(box.width, bounds.maxX - box.x))
+        } else {
+            null to TextBox(
+                id = TextBoxId.new(),
+                pageId = pageId,
+                x = bounds.minX,
+                y = bounds.minY,
+                width = (bounds.maxX - bounds.minX).coerceAtLeast(MIN_TEXT_WIDTH),
+                text = markdown,
+            )
+        }
+        val edit = Edit(pageId, strokes, emptyList(), textBoxesAdded = listOf(addedBox), textBoxesRemoved = listOfNotNull(removedBox))
+        history.record(edit)
+        applyAndSave(edit)
     }
 
     fun beginErase(pageId: PageId) {
@@ -388,44 +442,6 @@ class EditorViewModel @AssistedInject constructor(
 
     fun dismissModelDownload() = _state.update { it.copy(askModelDownload = false) }
 
-    /** Replaces the selected handwriting with typed text in one undoable step (undo brings the handwriting back). */
-    private fun replaceWithText(selection: Selection, text: String) {
-        commitTextEdit(selection, removedBox = null, addedBox = newTextBox(selection, text))
-        clearSelection()
-    }
-
-    private fun newTextBox(selection: Selection, text: String): TextBox {
-        val bounds = selection.bounds
-        return TextBox(
-            id = TextBoxId.new(),
-            pageId = selection.pageId,
-            x = bounds.minX,
-            y = bounds.minY,
-            width = (bounds.maxX - bounds.minX).coerceAtLeast(MIN_TEXT_WIDTH),
-            text = text,
-            fontSize = handwritingFontSize(selection),
-        )
-    }
-
-    /** Typed text as big as the handwriting: the median height of the handwritten lines. */
-    private fun handwritingFontSize(selection: Selection): Float {
-        val strokes = _state.value.document.strokesOf(selection.pageId).filter { it.id in selection.strokeIds }
-        val heights = SelectionGeometry.groupIntoLines(strokes)
-            .map { line -> SelectionGeometry.boundsOf(line).let { it.maxY - it.minY } }
-            .sorted()
-        val median = heights.getOrNull(heights.size / 2) ?: TextBox.DEFAULT_FONT_SIZE
-        return (median * FONT_TO_LINE).coerceIn(MIN_FONT, MAX_FONT)
-    }
-
-    /** Removes the selected strokes and adds/updates a text box, as one undoable edit. */
-    private fun commitTextEdit(selection: Selection, removedBox: TextBox?, addedBox: TextBox) {
-        val removed = _state.value.document.strokesOf(selection.pageId).filter { it.id in selection.strokeIds }
-        val edit = Edit(selection.pageId, removed, emptyList(), textBoxesAdded = listOf(addedBox), textBoxesRemoved = listOfNotNull(removedBox))
-        history.record(edit)
-        applyAndSave(edit)
-        lastAutoBox = addedBox.id
-    }
-
     // --- Text boxes ---
 
     fun onTextBoxTapped(id: TextBoxId) {
@@ -464,18 +480,9 @@ class EditorViewModel @AssistedInject constructor(
     private fun recognize(selection: Selection) {
         _state.update { it.copy(recognizing = true) }
         viewModelScope.launch {
-            val strokes = _state.value.document.strokesOf(selection.pageId).filter { it.id in selection.strokeIds }
-            var previous = ""
-            val raw = SelectionGeometry.groupIntoLines(strokes).mapNotNull { line ->
-                recognizer.recognize(line, preContext = previous)?.also { previous = it }
-            }.joinToString("\n")
-            val text = corrector.correct(raw, recognizer.language).trim()
+            val converted = conversion.withLock { convertStrokes(selection.pageId, selection.strokeIds) }
             _state.update { it.copy(recognizing = false) }
-            if (text.isEmpty()) {
-                _state.update { it.copy(message = EditorMessage.NOTHING_RECOGNIZED) }
-            } else {
-                replaceWithText(selection, text)
-            }
+            if (converted) clearSelection() else _state.update { it.copy(message = EditorMessage.NOTHING_RECOGNIZED) }
         }
     }
 
@@ -538,15 +545,12 @@ class EditorViewModel @AssistedInject constructor(
     private companion object {
         const val INITIAL_INDEX_DELAY = 10_000L
         const val MIN_TEXT_WIDTH = 240f
-        const val FONT_TO_LINE = 0.9f
-        const val MIN_FONT = 14f
-        const val MAX_FONT = 160f
-        const val AUTO_CONVERT_DELAY = 1_000L
+        const val AUTO_CONVERT_DELAY = 2_500L
+        const val PRE_CONTEXT_CHARS = 40
+        const val PROFILE_SEED_STROKES = 400
         const val MIME_PDF = "application/pdf"
         const val MIME_TEXT = "text/plain"
-        const val LINE_HEIGHT = 1.15f
         const val LONG_PRESS_SLOP = 12f
-        const val CHAR_WIDTH = 0.55f
     }
 
     @AssistedFactory

@@ -7,13 +7,12 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.pdf.PdfDocument
-import android.text.StaticLayout
-import android.text.TextPaint
 import androidx.core.content.FileProvider
 import androidx.core.content.res.ResourcesCompat
 import androidx.core.graphics.withTranslation
 import dagger.Binds
 import dagger.Module
+import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
@@ -28,6 +27,7 @@ import it.tratto.notes.core.model.TextBox
 import it.tratto.notes.core.model.ToolType
 import java.io.File
 import javax.inject.Inject
+import javax.inject.Singleton
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
@@ -49,9 +49,8 @@ internal class AndroidNotebookExporter @Inject constructor(
     private val content: NotebookContentRepository,
     private val notebooks: NotebookRepository,
     private val index: RecognitionIndexRepository,
+    private val typesetter: TextBoxTypesetter,
 ) : NotebookExporter {
-
-    private val typeface by lazy { ResourcesCompat.getFont(context, it.tratto.notes.core.designsystem.R.font.inter_variable) }
 
     override suspend fun exportPdf(notebookId: NotebookId, pageIds: List<PageId>?): File = withContext(Dispatchers.Default) {
         val notebook = content.load(notebookId)
@@ -130,15 +129,7 @@ internal class AndroidNotebookExporter @Inject constructor(
     }
 
     private fun drawText(canvas: Canvas, box: TextBox) {
-        val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = INK
-            textSize = box.fontSize
-            typeface = this@AndroidNotebookExporter.typeface
-        }
-        val layout = StaticLayout.Builder.obtain(box.text, 0, box.text.length, paint, box.width.toInt().coerceAtLeast(1))
-            .setLineSpacing(0f, 1.15f)
-            .build()
-        canvas.withTranslation(box.x, box.y) { layout.draw(this) }
+        canvas.withTranslation(box.x, box.y) { typesetter.layout(box, INK).draw(this) }
     }
 
     private suspend fun exportFile(notebookId: NotebookId, extension: String): File {
@@ -160,4 +151,15 @@ internal class AndroidNotebookExporter @Inject constructor(
 internal abstract class ExportModule {
     @Binds
     abstract fun exporter(impl: AndroidNotebookExporter): NotebookExporter
+
+    @Binds
+    abstract fun metrics(impl: TextBoxTypesetter): TextBoxMetrics
+
+    companion object {
+        /** One typesetter with the bundled Inter font, shared by the export and the editor. */
+        @Provides
+        @Singleton
+        fun typesetter(@ApplicationContext context: Context): TextBoxTypesetter =
+            TextBoxTypesetter(ResourcesCompat.getFont(context, it.tratto.notes.core.designsystem.R.font.inter_variable))
+    }
 }
