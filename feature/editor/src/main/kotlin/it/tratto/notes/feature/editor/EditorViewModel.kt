@@ -42,6 +42,7 @@ import it.tratto.notes.core.export.NotebookExporter
 import it.tratto.notes.core.export.TextBoxMetrics
 import it.tratto.notes.core.model.Markdown
 import it.tratto.notes.feature.editor.text.ConvertedLine
+import it.tratto.notes.feature.editor.text.DrawingFilter
 import it.tratto.notes.feature.editor.text.HandwritingProfile
 import it.tratto.notes.feature.editor.text.TextPlacement
 import kotlinx.coroutines.sync.Mutex
@@ -237,13 +238,18 @@ class EditorViewModel @AssistedInject constructor(
         val batch = autoPending.entries.groupBy({ it.value }, { it.key })
         autoPending.clear()
         batch.forEach { (pageId, ids) ->
-            viewModelScope.launch { conversion.withLock { convertStrokes(pageId, ids.toSet()) } }
+            viewModelScope.launch { conversion.withLock { convertStrokes(pageId, ids.toSet(), keepDrawings = true) } }
         }
     }
 
-    /** Recognizes [ids] line by line and places the text; false when nothing was recognized. */
-    private suspend fun convertStrokes(pageId: PageId, ids: Set<StrokeId>): Boolean {
-        val strokes = _state.value.document.strokesOf(pageId).filter { it.id in ids }
+    /**
+     * Recognizes [ids] line by line and places the text; false when nothing was recognized. Automatic conversion
+     * [keepDrawings]: shapes and the writing inside/next to them stay ink (a lasso conversion converts everything).
+     */
+    private suspend fun convertStrokes(pageId: PageId, ids: Set<StrokeId>, keepDrawings: Boolean = false): Boolean {
+        val pageStrokes = _state.value.document.strokesOf(pageId).filter { it.tool != ToolType.HIGHLIGHTER }
+        val selected = pageStrokes.filter { it.id in ids }
+        val strokes = if (keepDrawings) DrawingFilter.split(selected, pageStrokes, profile.usualHeight()).text else selected
         if (strokes.isEmpty()) return false
         val lines = recognizeLines(pageId, strokes)
         if (lines.isEmpty()) return false

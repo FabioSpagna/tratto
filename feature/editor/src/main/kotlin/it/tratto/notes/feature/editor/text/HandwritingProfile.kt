@@ -15,9 +15,10 @@ class HandwritingProfile {
     private val heights = ArrayDeque<Float>()
     private val pressures = ArrayDeque<Float>()
 
-    /** Learns from existing handwriting (e.g. the notebook just opened). */
+    /** Learns from existing handwriting (e.g. the notebook just opened); drawings are left out. */
     fun observe(strokes: List<Stroke>) {
-        SelectionGeometry.groupIntoLines(strokes).forEach(::classify)
+        val writing = DrawingFilter.split(strokes, emptyList(), usualHeight()).text
+        SelectionGeometry.groupIntoLines(writing).forEach(::classify)
     }
 
     /** Style of one handwritten line; body lines also update the profile (headings would skew the medians). */
@@ -53,7 +54,7 @@ class HandwritingProfile {
     }
 
     /** Until a few lines are known, a typical A4 handwriting line (≈ 8.5 mm) is the reference. */
-    private fun usualHeight(): Float = if (heights.size < MIN_SAMPLES) DEFAULT_LINE_HEIGHT else median(heights)
+    fun usualHeight(): Float = if (heights.size < MIN_SAMPLES) DEFAULT_LINE_HEIGHT else median(heights)
 
     private fun heightOf(line: List<Stroke>): Float = SelectionGeometry.boundsOf(line).let { it.maxY - it.minY }
 

@@ -79,3 +79,42 @@ class TextConversionRulesTest {
         assertEquals(TextEdit("- yz", 3, 3), MarkdownEditing.toggleBlock(TextEdit("# yz", 3, 3), "- "))
     }
 }
+
+class DrawingFilterTest {
+    private val page = PageId.new()
+    private val usual = 40f
+
+    private fun stroke(xs: FloatArray, ys: FloatArray) =
+        Stroke(StrokeId.new(), page, ToolType.BALLPOINT, 0, 2f, StrokePoints(xs, ys, LongArray(xs.size) { it * 8L }), 0L)
+
+    private fun word(x: Float, y: Float) = stroke(FloatArray(8) { x + it * 10f }, FloatArray(8) { if (it % 2 == 0) y else y + 30f })
+
+    private fun box(x: Float, y: Float, w: Float, h: Float) =
+        stroke(floatArrayOf(x, x + w, x + w, x, x), floatArrayOf(y, y, y + h, y + h, y + 1f))
+
+    @Test
+    fun `plain writing is all text`() {
+        val words = listOf(word(10f, 100f), word(100f, 100f))
+        assertEquals(words, DrawingFilter.split(words, words, usual).text)
+    }
+
+    @Test
+    fun `box, arrow and very tall strokes are drawings, with the label inside the box`() {
+        val frame = box(10f, 300f, 300f, 160f)
+        val label = word(40f, 360f)
+        val arrow = stroke(floatArrayOf(400f, 700f), floatArrayOf(380f, 385f))
+        val tall = stroke(floatArrayOf(800f, 810f, 820f), floatArrayOf(100f, 400f, 120f))
+        val farText = word(10f, 700f)
+        val all = listOf(frame, label, arrow, tall, farText)
+        val split = DrawingFilter.split(all, all, usual)
+        assertEquals(listOf(farText), split.text)
+        assertEquals(4, split.drawing.size)
+    }
+
+    @Test
+    fun `writing added later inside an existing drawing stays ink`() {
+        val frame = box(10f, 300f, 300f, 160f)
+        val label = word(40f, 360f)
+        assertEquals(emptyList<Stroke>(), DrawingFilter.split(listOf(label), listOf(frame, label), usual).text)
+    }
+}
