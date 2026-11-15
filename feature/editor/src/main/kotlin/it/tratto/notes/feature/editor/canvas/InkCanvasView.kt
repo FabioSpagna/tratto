@@ -94,6 +94,12 @@ class InkCanvasView(context: Context, private val listener: CanvasListener) :
     private var lassoPage = -1
     private val lassoPoints = ArrayList<Float>()
 
+    // Pen tap on typed text: opens it for editing instead of leaving a dot
+    private var penDownX = 0f
+    private var penDownY = 0f
+    private var penDownTime = 0L
+    private var penOverText = false
+
     // Finger tap detection (a tap opens text boxes or clears the selection)
     private var tapDownX = 0f
     private var tapDownY = 0f
@@ -199,7 +205,13 @@ class InkCanvasView(context: Context, private val listener: CanvasListener) :
             when {
                 pen.mode == PenMode.ERASE || event.isEraserInput(index) -> startErase(event, index)
                 pen.mode == PenMode.LASSO -> startLasso(event, index)
-                else -> startStroke(event)
+                else -> {
+                    penDownX = event.getX(index)
+                    penDownY = event.getY(index)
+                    penDownTime = event.eventTime
+                    penOverText = isOverText(penDownX, penDownY)
+                    startStroke(event)
+                }
             }
         } else if (stylusPointerId == NO_POINTER) {
             tapCandidate = event.actionMasked == MotionEvent.ACTION_DOWN
@@ -219,6 +231,7 @@ class InkCanvasView(context: Context, private val listener: CanvasListener) :
             val id = strokeId
             if (id != null) {
                 inProgress.addToStroke(event, stylusPointerId, id, predictor.predict())
+                if (hypot(event.getX(index) - penDownX, event.getY(index) - penDownY) > touchSlop) penOverText = false
             } else if (erasePage >= 0) {
                 eraseTo(event.getX(index), event.getY(index))
             } else if (lassoPage >= 0) {
@@ -241,6 +254,10 @@ class InkCanvasView(context: Context, private val listener: CanvasListener) :
             val id = strokeId
             when {
                 id != null && canceled -> inProgress.cancelStroke(id, event)
+                id != null && isPenTapOnText(event) -> {
+                    inProgress.cancelStroke(id, event)
+                    onTap(event.getX(index), event.getY(index))
+                }
                 id != null -> inProgress.finishStroke(event, pointerId, id)
                 erasePage >= 0 -> listener.onEraseEnd()
                 lassoPage >= 0 && !canceled -> finishLasso()
@@ -258,6 +275,16 @@ class InkCanvasView(context: Context, private val listener: CanvasListener) :
             resetFingerTracking(event, excludeIndex = index)
         }
     }
+
+    private fun isOverText(x: Float, y: Float): Boolean {
+        val world = toWorld(x, y)
+        val layout = documentView.documentLayout()
+        val pageIndex = layout.pageIndexAt(world[1])
+        return pageIndex >= 0 && documentView.textBoxAt(pageIndex, world[0], world[1] - layout.pageTop(pageIndex)) != null
+    }
+
+    private fun isPenTapOnText(event: MotionEvent): Boolean =
+        penOverText && event.eventTime - penDownTime < TAP_TIMEOUT_MS
 
     private fun startStroke(event: MotionEvent) {
         val brush = InkAdapter.brush(pen.type, displayColor(pen.colorArgb), pen.size)

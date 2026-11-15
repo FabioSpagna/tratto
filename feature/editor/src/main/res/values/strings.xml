@@ -66,4 +66,9 @@
     <string name="export_text">Export text</string>
     <string name="message_export_failed">Export failed. Please try again.</string>
     <string name="text_done">Done</string>
+    <string name="format_bold">Bold</string>
+    <string name="format_italic">Italic</string>
+    <string name="format_heading1">Heading</string>
+    <string name="format_heading2">Subheading</string>
+    <string name="format_bullets">Bulleted list</string>
 </resources>

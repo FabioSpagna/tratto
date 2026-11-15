@@ -117,3 +117,6 @@ Dettagli tecnici nella skill `app-icon`.
 | Data | Eccezione | Motivo |
 |---|---|---|
 | 2026-11-14 | Strumenti limitati ai pennelli stabili di androidx.ink 1.0.0 (fineliner, sfera, pennarello, evidenziatore); pennello, matita e calligrafica rinviati | I pennelli personalizzati sono `@ExperimentalInkCustomBrushApi` in 1.0.0 e anche in 1.1.0-alpha11; l'utente preferisce zero API sperimentali |
+| 2026-11-15 | Toolbar orizzontale nella barra in alto (non più verticale a sinistra); le pagine partono sotto la barra; i pannelli si aprono sotto il loro pulsante | Richiesta dell'utente: penne e menu in alto, il primo foglio non deve finire sotto la barra |
+| 2026-11-15 | Icone delle penne a colori, stilizzate con volume (lato chiaro/lato in ombra), disegnate nel colore dell'inchiostro; stato attivo = riquadro chiaro + barretta `ink`. Gomma, lazo e azioni restano a linea monocromatica | Richiesta dell'utente: icone troppo spente, "siamo a colori" |
+| 2026-11-15 | Testo digitato in markdown (titoli, grassetto, corsivo, elenchi) mostrato già formattato; titolo solo se la scrittura è molto più grande del solito, grassetto con pressione più forte del solito | Richiesta dell'utente: dimensione in base al contesto, non a ogni variazione della scrittura |

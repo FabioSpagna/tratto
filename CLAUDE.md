@@ -138,3 +138,5 @@ Next steps and nicer features: **`docs/ROADMAP.md`**. Phase 5 partly done early:
 | 2026-11-14 | Local text correction: system spell checker now; optional local LLM in phase 7 | ML Kit GenAI proofreading is beta and needs AICore (absent on TB710FU); user chose both, in stages |
 | 2026-11-14 | Paper white/black setting and auto-convert mode delivered early (feature:settings started in phase 3) | User requests |
 | 2026-11-14 | Test device Lenovo TB710FU, Android 16: ZUI relaunches the activity several times at launch | UI tests wait with `waitForText` tolerant to missing Compose hierarchy |
+| 2026-11-15 | Converted text is markdown in positioned paragraphs; body size fixed, headings/bold from handwriting relative to the user's usual size/pressure; auto-convert per whole line (2.5 s pause or next line) | User feedback: text sizes exaggerated, too little context; user chose positioned paragraphs over one flow per page |
+| 2026-11-15 | Toolbar moved to the top bar, colored pen icons (docs/DESIGN.md exceptions) | User request |

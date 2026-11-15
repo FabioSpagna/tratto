@@ -66,4 +66,9 @@
     <string name="export_text">Esporta testo</string>
     <string name="message_export_failed">Esportazione non riuscita. Riprova.</string>
     <string name="text_done">Fine</string>
+    <string name="format_bold">Grassetto</string>
+    <string name="format_italic">Corsivo</string>
+    <string name="format_heading1">Titolo</string>
+    <string name="format_heading2">Sottotitolo</string>
+    <string name="format_bullets">Elenco puntato</string>
 </resources>
