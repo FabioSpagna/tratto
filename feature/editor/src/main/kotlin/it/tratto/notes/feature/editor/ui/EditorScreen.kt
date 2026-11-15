@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -63,6 +64,12 @@ fun EditorScreen(
         }
     }
 
+    val darkSheet = when (state.paper) {
+        PaperTheme.SYSTEM -> isSystemInDarkTheme()
+        PaperTheme.LIGHT -> false
+        PaperTheme.DARK -> true
+    }
+    CompositionLocalProvider(LocalDarkSheet provides darkSheet) {
     Column(Modifier.fillMaxSize()) {
         EditorTopBar(
             title = state.title,
@@ -117,11 +124,6 @@ fun EditorScreen(
         val editing = state.editingTextBox
         val screen = editScreen
         if (editing != null && screen != null) {
-            val darkSheet = when (state.paper) {
-                PaperTheme.SYSTEM -> isSystemInDarkTheme()
-                PaperTheme.LIGHT -> false
-                PaperTheme.DARK -> true
-            }
             key(editing.id) {
                 InlineTextEditor(
                     box = editing,
@@ -154,6 +156,7 @@ fun EditorScreen(
                 modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 24.dp),
             )
         }
+    }
     }
     }
 

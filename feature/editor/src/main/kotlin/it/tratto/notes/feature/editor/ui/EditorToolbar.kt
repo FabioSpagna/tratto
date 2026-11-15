@@ -15,11 +15,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
@@ -29,6 +29,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import it.tratto.notes.core.designsystem.theme.DarkTrattoColors
 import it.tratto.notes.core.designsystem.theme.TrattoTheme
 import it.tratto.notes.core.model.ToolType
 import it.tratto.notes.feature.editor.R
@@ -179,15 +180,17 @@ private fun ToolbarDivider() {
     VerticalDivider(modifier = Modifier.height(28.dp).padding(horizontal = 6.dp), thickness = 1.dp, color = TrattoTheme.colors.hairline)
 }
 
+/** True when the sheet is "carta notte": it can differ from the UI theme (the paper setting colors only the sheet). */
+internal val LocalDarkSheet = staticCompositionLocalOf { false }
+
 /**
- * Swatch fill as the ink looks on the current paper: opaque (highlighters shown at full strength) and black shown
- * as the light ink token on "carta notte", like the strokes on the page.
+ * Swatch fill as the ink looks on the sheet (not on the UI): opaque (highlighters shown at full strength) and
+ * black shown as the light ink token only on a dark sheet, like the strokes on the page.
  */
 @Composable
 internal fun swatchColor(argb: Int): Color {
-    val colors = TrattoTheme.colors
-    val darkPaper = colors.paper.luminance() < 0.5f
-    return Color(InkAdapter.displayColor(argb, darkPaper, colors.ink.toArgb())).copy(alpha = 1f)
+    val darkSheet = LocalDarkSheet.current
+    return Color(InkAdapter.displayColor(argb, darkSheet, DarkTrattoColors.ink.toArgb())).copy(alpha = 1f)
 }
 
 /** Reports the button's left edge in the window, so its panel opens right below it. */
