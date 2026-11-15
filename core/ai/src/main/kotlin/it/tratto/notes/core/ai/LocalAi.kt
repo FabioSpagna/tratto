@@ -200,6 +200,7 @@ internal class LlamaLocalAi @Inject constructor(@ApplicationContext private val 
         dir.mkdirs()
         if (StatFs(dir.path).availableBytes < PinnedModel.SIZE_BYTES - partFile.length() + SPACE_MARGIN) throw NotEnoughSpace()
         var offset = partFile.length()
+        if (offset == PinnedModel.SIZE_BYTES) return // complete but not verified yet (e.g. app closed while verifying)
         val connection = (URL(PinnedModel.URL).openConnection() as HttpURLConnection).apply {
             connectTimeout = NET_TIMEOUT_MS
             readTimeout = NET_TIMEOUT_MS
