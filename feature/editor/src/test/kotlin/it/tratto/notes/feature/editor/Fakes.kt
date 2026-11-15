@@ -89,7 +89,7 @@ class FakeRecognizer(var result: String = "ciao") : HandwritingRecognizer {
 class FakeCorrector : TextCorrector {
     val learned = mutableListOf<String>()
 
-    override suspend fun choose(candidates: List<String>, language: String) =
+    override suspend fun choose(candidates: List<String>, language: String, context: String) =
         candidates.firstOrNull()?.replace("teoerma", "teorema")
 
     override suspend fun learn(words: Collection<String>, language: String) {

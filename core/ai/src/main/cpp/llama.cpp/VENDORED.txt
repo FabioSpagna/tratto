@@ -1,0 +1,7 @@
+llama.cpp vendored subset (CPU backend only)
+Upstream: https://github.com/ggml-org/llama.cpp
+Tag: b12409
+Commit: 5a4afd80779ba51166b59986e61a0bfbb9e1a4c6
+License: MIT (LICENSE)
+Included: CMakeLists.txt, cmake/, include/, src/, ggml/{CMakeLists.txt,cmake,include}, ggml/src core files and ggml-cpu/.
+Update: copy the same paths from a newer tag and update this file.

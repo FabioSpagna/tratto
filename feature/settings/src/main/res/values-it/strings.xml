@@ -19,7 +19,25 @@
     <string name="info_ai_title">Riconoscimento e AI</string>
     <string name="info_ai_recognition">Scrittura: Google ML Kit, sul tablet, un modello per lingua (circa 20 MB) scaricato dopo la tua conferma.</string>
     <string name="info_ai_dictionary">Correzione: un dizionario di parole per ogni lingua è incluso nell\'app e sceglie la lettura più sensata. Nomi e termini che correggi a mano vengono ricordati come parole tue, solo su questo tablet.</string>
-    <string name="info_ai_local">AI locale (in arrivo, facoltativa): legge la frase intera per sistemarla. Si scarica solo se lo chiedi, dalla fonte ufficiale, e la sua impronta (SHA-256) viene verificata prima di aprirla: un file diverso viene cancellato. Il file del modello contiene solo numeri, non programmi. Gira in un processo isolato senza permessi: niente internet, niente file, può solo restituire testo. La sua risposta viene usata solo se resta vicina a ciò che hai scritto.</string>
+    <string name="info_ai_local">AI locale (facoltativa, Gemma 4 E2B di Google, Apache 2.0, circa 2,8 GB): legge la frase intera per sistemarla. Si scarica solo se lo chiedi, dalla fonte ufficiale, e la sua impronta (SHA-256) viene verificata prima di aprirla: un file diverso viene cancellato. Il file del modello contiene solo numeri, non programmi. Gira in un processo isolato senza permessi: niente internet, niente file, può solo restituire testo. La sua risposta viene usata solo se resta vicina a ciò che hai scritto.</string>
     <string name="info_licenses_title">Licenze</string>
     <string name="info_licenses">Font Inter e Source Serif 4 (SIL Open Font License). Elenchi di parole da FrequencyWords di Hermit Dave (MIT; dati CC BY-SA 4.0, da OpenSubtitles). Google ML Kit (termini Google). Librerie Android Jetpack (Apache 2.0).</string>
+    <string name="ai_title">AI locale (facoltativa)</string>
+    <string name="ai_hint">Rilegge ogni riga convertita nel suo contesto e sistema ciò che il dizionario non può, come articoli e concordanze. Tutto resta sul tablet.</string>
+    <string name="ai_use">Usa l\'AI locale</string>
+    <string name="ai_use_hint">Circa 1–2 secondi per riga, mentre continui a scrivere.</string>
+    <string name="ai_download">Scarica il modello (%1$s)</string>
+    <string name="ai_download_title">Scaricare l\'AI locale?</string>
+    <string name="ai_download_message">%1$s, %2$s, licenza %3$s. Consigliato il Wi-Fi. Il file viene verificato con la sua impronta prima di essere usato; se il download si interrompe, riprende da dove era rimasto.</string>
+    <string name="ai_downloading">Download… %1$d%%</string>
+    <string name="ai_verifying">Verifica del file…</string>
+    <string name="ai_ready">Modello pronto: %1$s</string>
+    <string name="ai_cancel">Interrompi</string>
+    <string name="ai_delete">Elimina il modello</string>
+    <string name="ai_retry">Riprova</string>
+    <string name="ai_failed_network">Download interrotto. Controlla la connessione e riprova: riprende da dove si era fermato.</string>
+    <string name="ai_failed_storage">Spazio libero insufficiente sul tablet.</string>
+    <string name="ai_failed_fingerprint">Il file scaricato non è quello atteso ed è stato cancellato. Riprova.</string>
+    <string name="ai_unsupported_memory">Questo tablet ha meno di 8 GB di memoria: l\'AI locale non è disponibile. Il dizionario continua a correggere il testo.</string>
+    <string name="ai_unsupported_processor">L\'AI locale richiede un processore ARM a 64 bit. Il dizionario continua a correggere il testo.</string>
 </resources>

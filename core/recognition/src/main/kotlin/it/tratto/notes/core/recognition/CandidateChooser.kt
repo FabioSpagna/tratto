@@ -10,13 +10,16 @@ import kotlin.math.ln
  */
 object CandidateChooser {
 
-    fun choose(candidates: List<String>, dictionary: WordDictionary?, personal: Set<String>): String? {
-        val best = candidates.withIndex()
+    fun choose(candidates: List<String>, dictionary: WordDictionary?, personal: Set<String>): String? =
+        rank(candidates, dictionary, personal).firstOrNull()
+
+    /** All candidates, fixed word by word, without duplicates, most plausible first (input for the local AI). */
+    fun rank(candidates: List<String>, dictionary: WordDictionary?, personal: Set<String>): List<String> =
+        candidates.withIndex()
             .filter { it.value.isNotBlank() }
-            .maxByOrNull { (rank, text) -> plausibility(text, dictionary, personal) - rank * RANK_PENALTY }
-            ?.value ?: return null
-        return fix(best, dictionary, personal)
-    }
+            .sortedByDescending { (rank, text) -> plausibility(text, dictionary, personal) - rank * RANK_PENALTY }
+            .map { fix(it.value, dictionary, personal) }
+            .distinct()
 
     /** Word by word: personal near-misses and missing accents, keeping capitalization and punctuation. */
     fun fix(text: String, dictionary: WordDictionary?, personal: Set<String>): String =

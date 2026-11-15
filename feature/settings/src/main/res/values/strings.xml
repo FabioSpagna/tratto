@@ -19,7 +19,25 @@
     <string name="info_ai_title">Recognition and AI</string>
     <string name="info_ai_recognition">Handwriting: Google ML Kit, on the tablet, one model per language (about 20 MB), downloaded after you confirm.</string>
     <string name="info_ai_dictionary">Correction: a word dictionary for each language is included in the app and picks the most plausible reading. Names and terms you correct by hand are remembered as personal words, only on this tablet.</string>
-    <string name="info_ai_local">Local AI (coming, optional): it reads the whole sentence to fix it. It is downloaded only if you ask, from the official source, and its fingerprint (SHA-256) is checked before it is ever opened: a different file is deleted. The model file contains only numbers, not programs. It runs in an isolated process with no permissions: no internet, no files, it can only return text. Its answer is used only if it stays close to what you wrote.</string>
+    <string name="info_ai_local">Local AI (optional, Gemma 4 E2B by Google, Apache 2.0, about 2.8 GB): it reads the whole sentence to fix it. It is downloaded only if you ask, from the official source, and its fingerprint (SHA-256) is checked before it is ever opened: a different file is deleted. The model file contains only numbers, not programs. It runs in an isolated process with no permissions: no internet, no files, it can only return text. Its answer is used only if it stays close to what you wrote.</string>
     <string name="info_licenses_title">Licenses</string>
     <string name="info_licenses">Fonts Inter and Source Serif 4 (SIL Open Font License). Word lists from FrequencyWords by Hermit Dave (MIT; data CC BY-SA 4.0, from OpenSubtitles). Google ML Kit (Google terms). Android Jetpack libraries (Apache 2.0).</string>
+    <string name="ai_title">Local AI (optional)</string>
+    <string name="ai_hint">Rereads each converted line in context and fixes what the dictionary cannot, such as articles and agreement. Everything stays on the tablet.</string>
+    <string name="ai_use">Use the local AI</string>
+    <string name="ai_use_hint">About 1–2 seconds per line, while you keep writing.</string>
+    <string name="ai_download">Download model (%1$s)</string>
+    <string name="ai_download_title">Download the local AI?</string>
+    <string name="ai_download_message">%1$s, %2$s, license %3$s. Wi-Fi recommended. The file is checked with its fingerprint before it is ever used; if the download stops, it resumes from where it was.</string>
+    <string name="ai_downloading">Downloading… %1$d%%</string>
+    <string name="ai_verifying">Checking the file…</string>
+    <string name="ai_ready">Model ready: %1$s</string>
+    <string name="ai_cancel">Stop</string>
+    <string name="ai_delete">Delete model</string>
+    <string name="ai_retry">Try again</string>
+    <string name="ai_failed_network">Download interrupted. Check the connection and try again: it resumes where it stopped.</string>
+    <string name="ai_failed_storage">Not enough free space on the tablet.</string>
+    <string name="ai_failed_fingerprint">The downloaded file is not the expected one and was deleted. Try again.</string>
+    <string name="ai_unsupported_memory">This tablet has less than 8 GB of memory: the local AI is not available. The dictionary still corrects the text.</string>
+    <string name="ai_unsupported_processor">The local AI needs a 64-bit ARM processor. The dictionary still corrects the text.</string>
 </resources>

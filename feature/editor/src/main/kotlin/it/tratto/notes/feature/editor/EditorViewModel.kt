@@ -271,7 +271,7 @@ class EditorViewModel @AssistedInject constructor(
         var context = textBefore(pageId, SelectionGeometry.boundsOf(groups.first()))
         return groups.mapNotNull { line ->
             val candidates = recognizer.candidates(line, preContext = context)
-            val text = corrector.choose(candidates, recognizer.language)?.trim().orEmpty()
+            val text = corrector.choose(candidates, recognizer.language, context)?.trim().orEmpty()
             Log.d(TAG, "line: ${line.size} strokes candidates=${candidates.size} chosen='$text'")
             if (text.isEmpty()) return@mapNotNull null
             context = "$context $text".takeLast(PRE_CONTEXT_CHARS)
