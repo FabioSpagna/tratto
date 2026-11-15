@@ -1,6 +1,11 @@
 package it.tratto.notes.feature.settings
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -60,7 +65,7 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = hiltViewMo
     val strike by viewModel.strikeToErase.collectAsStateWithLifecycle()
     val colors = TrattoTheme.colors
     Surface(Modifier.fillMaxSize(), color = colors.paper) {
-        Column(Modifier.safeDrawingPadding()) {
+        Column(Modifier.safeDrawingPadding().verticalScroll(rememberScrollState())) {
             Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onBack) {
                     Icon(painterResource(DesignR.drawable.ic_arrow_back), stringResource(R.string.action_back), tint = colors.ink)
@@ -89,6 +94,7 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = hiltViewMo
             }
             SwitchRow(R.string.settings_auto_convert, R.string.settings_auto_convert_hint, autoConvert, viewModel::setAutoConvert)
             SwitchRow(R.string.settings_strike, R.string.settings_strike_hint, strike, viewModel::setStrikeToErase)
+            InfoSection()
         }
     }
 }
@@ -112,6 +118,32 @@ private fun SwitchRow(title: Int, hint: Int, checked: Boolean, onChange: (Boolea
             checked = checked,
             onCheckedChange = null,
             colors = SwitchDefaults.colors(checkedTrackColor = colors.ink, checkedThumbColor = colors.paper),
+        )
+    }
+}
+/** What stays on the tablet, what uses the network, how recognition and AI work, and the licenses. */
+@Composable
+private fun InfoSection() {
+    val colors = TrattoTheme.colors
+    Column(Modifier.padding(horizontal = 24.dp, vertical = 16.dp)) {
+        HorizontalDivider(color = colors.hairline)
+        Spacer(Modifier.height(16.dp))
+        Text(stringResource(R.string.info_title), style = MaterialTheme.typography.titleLarge)
+        InfoBlock(R.string.info_data_title, R.string.info_data_local, R.string.info_data_network, R.string.info_data_mlkit)
+        InfoBlock(R.string.info_ai_title, R.string.info_ai_recognition, R.string.info_ai_dictionary, R.string.info_ai_local)
+        InfoBlock(R.string.info_licenses_title, R.string.info_licenses)
+    }
+}
+
+@Composable
+private fun InfoBlock(title: Int, vararg paragraphs: Int) {
+    Text(stringResource(title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 16.dp, bottom = 4.dp))
+    paragraphs.forEach { paragraph ->
+        Text(
+            stringResource(paragraph),
+            style = MaterialTheme.typography.bodyMedium,
+            color = TrattoTheme.colors.inkMuted,
+            modifier = Modifier.padding(vertical = 4.dp),
         )
     }
 }

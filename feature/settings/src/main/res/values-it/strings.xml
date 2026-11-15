@@ -11,4 +11,15 @@
     <string name="settings_auto_convert_hint">Un attimo dopo che smetti di scrivere, la scrittura diventa testo corretto. Annulla la riporta indietro.</string>
     <string name="settings_strike">Barra per cancellare</string>
     <string name="settings_strike_hint">Una riga dritta tirata sopra le parole le cancella. Le sottolineature restano.</string>
+    <string name="info_title">Privacy e informazioni</string>
+    <string name="info_data_title">I tuoi dati</string>
+    <string name="info_data_local">Quaderni, scrittura e testo restano su questo tablet. Nessun account, nessun server nostro, nessuna statistica. Il backup cloud di Android è disattivato per Tratto.</string>
+    <string name="info_data_network">Tratto usa internet solo per scaricare i modelli delle lingue dopo la tua conferma e, in futuro, per sincronizzare con cartelle o NAS che configuri tu.</string>
+    <string name="info_data_mlkit">Il riconoscimento della scrittura (Google ML Kit) funziona sul tablet, ma ML Kit invia a Google statistiche d\'uso anonime.</string>
+    <string name="info_ai_title">Riconoscimento e AI</string>
+    <string name="info_ai_recognition">Scrittura: Google ML Kit, sul tablet, un modello per lingua (circa 20 MB) scaricato dopo la tua conferma.</string>
+    <string name="info_ai_dictionary">Correzione: un dizionario di parole per ogni lingua è incluso nell\'app e sceglie la lettura più sensata. Nomi e termini che correggi a mano vengono ricordati come parole tue, solo su questo tablet.</string>
+    <string name="info_ai_local">AI locale (in arrivo, facoltativa): legge la frase intera per sistemarla. Si scarica solo se lo chiedi, dalla fonte ufficiale, e la sua impronta (SHA-256) viene verificata prima di aprirla: un file diverso viene cancellato. Il file del modello contiene solo numeri, non programmi. Gira in un processo isolato senza permessi: niente internet, niente file, può solo restituire testo. La sua risposta viene usata solo se resta vicina a ciò che hai scritto.</string>
+    <string name="info_licenses_title">Licenze</string>
+    <string name="info_licenses">Font Inter e Source Serif 4 (SIL Open Font License). Elenchi di parole da FrequencyWords di Hermit Dave (MIT; dati CC BY-SA 4.0, da OpenSubtitles). Google ML Kit (termini Google). Librerie Android Jetpack (Apache 2.0).</string>
 </resources>

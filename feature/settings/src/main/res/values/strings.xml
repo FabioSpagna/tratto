@@ -11,4 +11,15 @@
     <string name="settings_auto_convert_hint">A moment after you stop writing, the handwriting becomes corrected text. Undo brings it back.</string>
     <string name="settings_strike">Strike through to delete</string>
     <string name="settings_strike_hint">A straight line drawn through words deletes them. Underlines are kept.</string>
+    <string name="info_title">Privacy and information</string>
+    <string name="info_data_title">Your data</string>
+    <string name="info_data_local">Notebooks, handwriting and text stay on this tablet. No account, no servers of ours, no analytics. Android cloud backup is turned off for Tratto.</string>
+    <string name="info_data_network">Tratto uses the internet only to download language models after you confirm, and in the future to sync with folders or a NAS that you set up yourself.</string>
+    <string name="info_data_mlkit">Handwriting recognition (Google ML Kit) works on the tablet, but ML Kit sends anonymous usage statistics to Google.</string>
+    <string name="info_ai_title">Recognition and AI</string>
+    <string name="info_ai_recognition">Handwriting: Google ML Kit, on the tablet, one model per language (about 20 MB), downloaded after you confirm.</string>
+    <string name="info_ai_dictionary">Correction: a word dictionary for each language is included in the app and picks the most plausible reading. Names and terms you correct by hand are remembered as personal words, only on this tablet.</string>
+    <string name="info_ai_local">Local AI (coming, optional): it reads the whole sentence to fix it. It is downloaded only if you ask, from the official source, and its fingerprint (SHA-256) is checked before it is ever opened: a different file is deleted. The model file contains only numbers, not programs. It runs in an isolated process with no permissions: no internet, no files, it can only return text. Its answer is used only if it stays close to what you wrote.</string>
+    <string name="info_licenses_title">Licenses</string>
+    <string name="info_licenses">Fonts Inter and Source Serif 4 (SIL Open Font License). Word lists from FrequencyWords by Hermit Dave (MIT; data CC BY-SA 4.0, from OpenSubtitles). Google ML Kit (Google terms). Android Jetpack libraries (Apache 2.0).</string>
 </resources>
