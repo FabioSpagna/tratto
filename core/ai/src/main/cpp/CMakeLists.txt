@@ -1,9 +1,12 @@
 cmake_minimum_required(VERSION 3.22)
 project(tratto_llm C CXX)
 
-# Always optimized: an unoptimized (debug) llama.cpp is too slow to be usable even for testing.
-set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -O3")
-set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -O3")
+# Always optimized (an unoptimized llama.cpp is too slow even for testing) and without DWARF debug info:
+# NDK 30 clang on Windows crashes compiling the SVE2 CPU variant with -g. Crash reports keep the symbol table.
+foreach(config DEBUG RELEASE RELWITHDEBINFO MINSIZEREL)
+    set(CMAKE_C_FLAGS_${config} "-O3 -g0 -DNDEBUG" CACHE STRING "" FORCE)
+    set(CMAKE_CXX_FLAGS_${config} "-O3 -g0 -DNDEBUG" CACHE STRING "" FORCE)
+endforeach()
 
 # Shared ggml with every Android ARM64 CPU variant (ARMv8.0 ... ARMv9.2) as a dynamic backend:
 # at runtime the fastest variant supported by the device is loaded, so one APK runs on old and new tablets.
