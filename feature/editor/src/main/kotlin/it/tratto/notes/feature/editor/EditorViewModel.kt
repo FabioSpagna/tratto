@@ -270,9 +270,9 @@ class EditorViewModel @AssistedInject constructor(
         val groups = SelectionGeometry.groupIntoLines(strokes)
         var context = textBefore(pageId, SelectionGeometry.boundsOf(groups.first()))
         return groups.mapNotNull { line ->
-            val raw = recognizer.recognize(line, preContext = context) ?: return@mapNotNull null
-            val text = corrector.correct(raw, recognizer.language).trim()
-            Log.d(TAG, "line: ${line.size} strokes raw='$raw' corrected='$text'")
+            val candidates = recognizer.candidates(line, preContext = context)
+            val text = corrector.choose(candidates, recognizer.language)?.trim().orEmpty()
+            Log.d(TAG, "line: ${line.size} strokes candidates=${candidates.size} chosen='$text'")
             if (text.isEmpty()) return@mapNotNull null
             context = "$context $text".takeLast(PRE_CONTEXT_CHARS)
             ConvertedLine(text, SelectionGeometry.boundsOf(line), profile.classify(line))
@@ -475,11 +475,19 @@ class EditorViewModel @AssistedInject constructor(
         _state.update { it.copy(editingTextBox = null) }
         val trimmed = text.trim()
         if (trimmed == old.text) return
+        learnWords(old.text, trimmed)
         if (trimmed.isEmpty()) {
             commitBoxEdit(Edit(old.pageId, emptyList(), emptyList(), textBoxesRemoved = listOf(old)))
         } else {
             commitBoxEdit(Edit(old.pageId, emptyList(), emptyList(), textBoxesAdded = listOf(old.copy(text = trimmed)), textBoxesRemoved = listOf(old)))
         }
+    }
+
+    /** Words the user added or corrected by hand (e.g. "Fabro" → "Fabio") enrich the personal dictionary. */
+    private fun learnWords(before: String, after: String) {
+        val old = WORD.findAll(before).map { it.value }.toSet()
+        val added = WORD.findAll(after).map { it.value }.filterNot { it in old }.toList()
+        if (added.isNotEmpty()) viewModelScope.launch { corrector.learn(added, recognizer.language) }
     }
 
     fun deleteTextBox() {
@@ -565,6 +573,7 @@ class EditorViewModel @AssistedInject constructor(
         const val AUTO_CONVERT_DELAY = 2_500L
         const val PRE_CONTEXT_CHARS = 40
         const val TAG = "TrattoConvert"
+        val WORD = Regex("\\p{L}+")
         const val PROFILE_SEED_STROKES = 400
         const val MIME_PDF = "application/pdf"
         const val MIME_TEXT = "text/plain"

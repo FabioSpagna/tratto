@@ -1,0 +1,6 @@
+Word frequency lists (dictionaries/it.tsv, dictionaries/en.tsv) derived from
+FrequencyWords by Hermit Dave - https://github.com/hermitdave/FrequencyWords
+Code: MIT License, Copyright (c) 2016 Hermit Dave.
+Content: Creative Commons Attribution-ShareAlike 4.0 (CC BY-SA 4.0),
+https://creativecommons.org/licenses/by-sa/4.0/ - data from OpenSubtitles (opensubtitles.org).
+Changes: filtered to words made of letters, lowercased, tab separated.

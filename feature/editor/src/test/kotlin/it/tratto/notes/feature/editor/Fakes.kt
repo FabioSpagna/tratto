@@ -85,9 +85,16 @@ class FakeRecognizer(var result: String = "ciao") : HandwritingRecognizer {
     override suspend fun recognize(strokes: List<Stroke>, preContext: String) = result
 }
 
-/** Fixes one known typo, like a spell checker would. */
+/** Takes the first candidate and fixes one known typo, like the dictionary would; remembers learned words. */
 class FakeCorrector : TextCorrector {
-    override suspend fun correct(text: String, language: String) = text.replace("teoerma", "teorema")
+    val learned = mutableListOf<String>()
+
+    override suspend fun choose(candidates: List<String>, language: String) =
+        candidates.firstOrNull()?.replace("teoerma", "teorema")
+
+    override suspend fun learn(words: Collection<String>, language: String) {
+        learned += words
+    }
 }
 
 class FakeIndexer : IndexScheduler {

@@ -2,86 +2,76 @@ package it.tratto.notes.core.recognition
 
 import android.content.Context
 import android.util.Log
-import android.view.textservice.SentenceSuggestionsInfo
-import android.view.textservice.SpellCheckerSession
-import android.view.textservice.SuggestionsInfo
-import android.view.textservice.TextInfo
-import android.view.textservice.TextServicesManager
+import androidx.core.content.edit
 import dagger.hilt.android.qualifiers.ApplicationContext
-import java.util.Locale
+import java.io.FileNotFoundException
 import javax.inject.Inject
-import kotlin.coroutines.resume
+import javax.inject.Singleton
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 
 /**
- * Corrects recognized text locally. Phase 3: the system spell checker (standard Android API, offline, the user's
- * keyboard dictionaries). Phase 7 may add an optional local language model for grammar.
+ * Turns the recognizer's candidates into the final text, offline: a word-frequency dictionary per language
+ * (bundled, `assets/dictionaries/<language>.tsv`) and the user's personal words. A local AI that reads the whole
+ * sentence can come on top later (docs/ROADMAP.md).
  */
 interface TextCorrector {
-    /** Returns [text] with words that look like typos replaced by the first suggestion; unchanged on any failure. */
-    suspend fun correct(text: String, language: String): String
+    /** The most plausible candidate, corrected; null when all are blank. */
+    suspend fun choose(candidates: List<String>, language: String): String?
+
+    /** Uncommon words the user typed or corrected (names, terms) become personal words, preferred from now on. */
+    suspend fun learn(words: Collection<String>, language: String)
 }
 
-internal class SystemSpellCorrector @Inject constructor(@ApplicationContext private val context: Context) : TextCorrector {
+@Singleton
+internal class DictionaryCorrector @Inject constructor(@ApplicationContext private val context: Context) : TextCorrector {
+    private val prefs by lazy { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
+    private val lock = Mutex()
+    private val dictionaries = HashMap<String, WordDictionary?>()
+    private var personal: Set<String>? = null
 
-    override suspend fun correct(text: String, language: String): String {
-        if (text.isBlank()) return text
-        // Sessions need a Looper; callbacks arrive on the main thread and the work is light.
-        return withContext(Dispatchers.Main) {
-            withTimeoutOrNull(TIMEOUT_MS) {
-                val corrected = ArrayList<String>()
-                for (line in text.lines()) corrected += correctLine(line, language)
-                corrected.joinToString("\n")
-            } ?: text
+    override suspend fun choose(candidates: List<String>, language: String): String? {
+        val (dictionary, words) = lock.withLock { dictionary(language) to personalWords() }
+        return withContext(Dispatchers.Default) { CandidateChooser.choose(candidates, dictionary, words) }
+            .also { Log.d(TAG, "choose dictionary=${dictionary != null} personal=${words.size} -> '$it'") }
+    }
+
+    override suspend fun learn(words: Collection<String>, language: String) {
+        val candidates = words.map { it.lowercase() }.filter { it.length >= MIN_WORD }.toSet()
+        if (candidates.isEmpty()) return
+        lock.withLock {
+            val common = dictionary(language)
+            val fresh = candidates.filterTo(HashSet()) { (common?.frequency(it) ?: 0L) < COMMON_WORD }
+            val known = personalWords()
+            if (known.containsAll(fresh)) return
+            val updated = known + fresh
+            personal = updated
+            withContext(Dispatchers.IO) { prefs.edit { putStringSet(KEY_WORDS, updated) } }
+            Log.d(TAG, "learned ${fresh - known}")
         }
     }
 
-    private suspend fun correctLine(line: String, language: String): String {
-        if (line.isBlank()) return line
-        val manager = context.getSystemService(TextServicesManager::class.java) ?: return line
-        return suspendCancellableCoroutine { cont ->
-            var session: SpellCheckerSession? = null
-            val listener = object : SpellCheckerSession.SpellCheckerSessionListener {
-                override fun onGetSuggestions(results: Array<out SuggestionsInfo>?) = Unit
-
-                override fun onGetSentenceSuggestions(results: Array<out SentenceSuggestionsInfo>?) {
-                    val corrected = results?.firstOrNull()?.let { apply(line, it) } ?: line
-                    session?.close()
-                    if (cont.isActive) cont.resume(corrected)
-                }
+    private suspend fun dictionary(language: String): WordDictionary? = dictionaries.getOrPut(language) {
+        withContext(Dispatchers.IO) {
+            try {
+                context.assets.open("dictionaries/$language.tsv").bufferedReader().useLines(WordDictionary::parse)
+            } catch (_: FileNotFoundException) {
+                null // no dictionary for this language yet: candidates keep the recognizer's order
             }
-            session = manager.newSpellCheckerSession(null, Locale.forLanguageTag(language), listener, false)
-            if (session == null) {
-                cont.resume(line)
-            } else {
-                session.getSentenceSuggestions(arrayOf(TextInfo(line)), SUGGESTIONS)
-                cont.invokeOnCancellation { session.close() }
-            }
         }
     }
 
-    /** Replaces, from the end so offsets stay valid, each word flagged as a likely typo with its first suggestion. */
-    private fun apply(line: String, info: SentenceSuggestionsInfo): String {
-        val builder = StringBuilder(line)
-        for (i in info.suggestionsCount - 1 downTo 0) {
-            val suggestions = info.getSuggestionsInfoAt(i)
-            val typo = suggestions.suggestionsAttributes and SuggestionsInfo.RESULT_ATTR_LOOKS_LIKE_TYPO != 0
-            if (!typo || suggestions.suggestionsCount == 0) continue
-            val start = info.getOffsetAt(i)
-            val end = start + info.getLengthAt(i)
-            if (start < 0 || end > builder.length) continue
-            Log.d(TAG, "spell '${builder.substring(start, end)}' -> '${suggestions.getSuggestionAt(0)}'")
-            builder.replace(start, end, suggestions.getSuggestionAt(0))
-        }
-        return builder.toString()
-    }
+    private suspend fun personalWords(): Set<String> = personal ?: withContext(Dispatchers.IO) {
+        prefs.getStringSet(KEY_WORDS, emptySet()).orEmpty().toSet()
+    }.also { personal = it }
 
     private companion object {
-        const val SUGGESTIONS = 3
-        const val TIMEOUT_MS = 3_000L
+        const val PREFS = "personal_dictionary"
+        const val KEY_WORDS = "words"
+        const val MIN_WORD = 2
+        const val COMMON_WORD = 5_000L
         const val TAG = "TrattoRecognition"
     }
 }

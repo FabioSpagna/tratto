@@ -64,8 +64,10 @@ internal class MlKitHandwritingRecognizer @Inject constructor() : HandwritingRec
         }
     }
 
-    override suspend fun recognize(strokes: List<Stroke>, preContext: String): String? = withContext(Dispatchers.Default) {
-        if (strokes.isEmpty() || _state.value != ModelState.Ready) return@withContext null
+    override suspend fun recognize(strokes: List<Stroke>, preContext: String): String? = candidates(strokes, preContext).firstOrNull()
+
+    override suspend fun candidates(strokes: List<Stroke>, preContext: String): List<String> = withContext(Dispatchers.Default) {
+        if (strokes.isEmpty() || _state.value != ModelState.Ready) return@withContext emptyList()
         val bounds = SelectionGeometry.boundsOf(strokes)
         val ink = Ink.builder().apply {
             strokes.sortedBy { it.createdAtMillis }.forEach { stroke ->
@@ -93,7 +95,7 @@ internal class MlKitHandwritingRecognizer @Inject constructor() : HandwritingRec
                     "preContext='${preContext.takeLast(PRE_CONTEXT_CHARS)}' candidates=" +
                     result?.candidates?.joinToString { "'${it.text}'(${it.score})" },
             )
-            result?.candidates?.firstOrNull()?.text?.takeIf { it.isNotBlank() }
+            result?.candidates?.map { it.text }?.filter { it.isNotBlank() }.orEmpty()
         }
     }
 
