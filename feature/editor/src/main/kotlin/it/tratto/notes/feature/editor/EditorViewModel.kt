@@ -303,7 +303,7 @@ class EditorViewModel @AssistedInject constructor(
         previewJob = viewModelScope.launch {
             delay(PREVIEW_DELAY)
             val pageStrokes = _state.value.document.strokesOf(pageId).filter { it.tool != ToolType.HIGHLIGHTER }
-            val strokes = DrawingFilter.split(pageStrokes.filter { it.id in ids }, pageStrokes, profile.usualHeight()).text
+            val strokes = writingOnly(pageStrokes.filter { it.id in ids }, pageStrokes)
             if (strokes.isEmpty()) return@launch
             val bounds = SelectionGeometry.boundsOf(strokes)
             val context = textBefore(pageId, bounds)
@@ -320,19 +320,21 @@ class EditorViewModel @AssistedInject constructor(
         val b = stroke.points.bounds()
         // Accents, "i" dots and "t" bars are added after the word: they finish the line, never start another one.
         if (SelectionGeometry.isMark(b, SelectionGeometry.typicalHeight(pending))) return false
-        val line = SelectionGeometry.groupIntoLines(pending).lastOrNull() ?: return false
+        // The line being written: accents and dashes grouped on their own do not count as a line.
+        val line = SelectionGeometry.groupIntoLines(pending).lastOrNull(profile::isWriting) ?: return false
         val current = SelectionGeometry.boundsOf(line)
         // Clearly on the next line (a descender or a slightly lower word is still the same line), or above it.
         val lineHeight = SelectionGeometry.typicalHeight(line)
         return b.minY > current.maxY - lineHeight * SAME_LINE_OVERLAP || b.maxY < current.minY
     }
 
-    /** Flat strokes alone (dashes, lines, underlines) stay ink: converting them only produces stray "I"s and "-"s. */
-    private fun looksLikeWriting(pageId: PageId, ids: Set<StrokeId>): Boolean {
-        val strokes = _state.value.document.strokesOf(pageId).filter { it.id in ids }
-        if (strokes.isEmpty()) return false
-        val bounds = SelectionGeometry.boundsOf(strokes)
-        return bounds.maxY - bounds.minY >= maxOf(profile.usualHeight() * MIN_WRITING_HEIGHT, MIN_WRITING_UNITS)
+    /**
+     * What automatic conversion turns into text: no drawings, and no line made only of marks (a dash, a dot, a
+     * lone accent), which would become a stray "t" or "I". Those stay ink.
+     */
+    private fun writingOnly(strokes: List<Stroke>, pageStrokes: List<Stroke>): List<Stroke> {
+        val text = DrawingFilter.split(strokes, pageStrokes, profile.usualHeight()).text
+        return SelectionGeometry.groupIntoLines(text).filter(profile::isWriting).flatten()
     }
 
     /** Converts what is pending in its own job, so a new stroke never cancels a conversion halfway. */
@@ -342,7 +344,7 @@ class EditorViewModel @AssistedInject constructor(
         _state.update { it.copy(livePreview = null) }
         val batch = autoPending.entries.groupBy({ it.value }, { it.key })
         autoPending.clear()
-        batch.filter { (pageId, ids) -> looksLikeWriting(pageId, ids.toSet()) }.forEach { (pageId, ids) ->
+        batch.forEach { (pageId, ids) ->
             viewModelScope.launch { conversion.withLock { convertStrokes(pageId, ids.toSet(), keepDrawings = true) } }
         }
     }
@@ -354,7 +356,7 @@ class EditorViewModel @AssistedInject constructor(
     private suspend fun convertStrokes(pageId: PageId, ids: Set<StrokeId>, keepDrawings: Boolean = false): Boolean {
         val pageStrokes = _state.value.document.strokesOf(pageId).filter { it.tool != ToolType.HIGHLIGHTER }
         val selected = pageStrokes.filter { it.id in ids }
-        val strokes = if (keepDrawings) DrawingFilter.split(selected, pageStrokes, profile.usualHeight()).text else selected
+        val strokes = if (keepDrawings) writingOnly(selected, pageStrokes) else selected
         Log.d(TAG, "convert: selected=${selected.size} kept as text=${strokes.size} usualLineHeight=${profile.usualHeight()}")
         if (strokes.isEmpty()) return false
         val lines = recognizeLines(pageId, strokes)
@@ -792,9 +794,6 @@ class EditorViewModel @AssistedInject constructor(
         const val AUTO_CONVERT_DELAY = 4_000L
         /** A stroke whose top is this far (in line heights) above the current line's bottom is on the same line. */
         const val SAME_LINE_OVERLAP = 0.3f
-        const val MIN_WRITING_HEIGHT = 0.4f
-        /** Page units: even tiny handwriting is taller than a dash. */
-        const val MIN_WRITING_UNITS = 12f
         const val MAX_SUGGESTIONS = 4
         const val DOUBLE_STRIKE_WINDOW = 4_000L
         /** Short wait after a stroke so a quick "i" dot or accent does not trigger a reading of its own. */

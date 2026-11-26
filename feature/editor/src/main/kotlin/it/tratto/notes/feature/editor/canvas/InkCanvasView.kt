@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.animation.ValueAnimator
 import android.graphics.Matrix
+import android.util.Log
 import android.view.animation.DecelerateInterpolator
 import androidx.core.animation.doOnEnd
 import kotlin.math.abs
@@ -340,6 +341,7 @@ class InkCanvasView(context: Context, private val listener: CanvasListener) :
             if (hypot(dx, dy) < touchSlop) return true
             val sideways = abs(dx) > abs(dy) * TURN_SLOPE && documentView.camera.zoom <= TURN_MAX_ZOOM
             fingerGesture = if (sideways && startTurn(forward = dx < 0)) FingerGesture.TURN else FingerGesture.PAN
+            Log.d(TAG, "finger gesture $fingerGesture dx=$dx dy=$dy zoom=${documentView.camera.zoom} page=$currentPage")
             if (fingerGesture == FingerGesture.PAN) resetFingerTracking(event)
         }
         if (fingerGesture != FingerGesture.TURN) return false
@@ -364,6 +366,7 @@ class InkCanvasView(context: Context, private val listener: CanvasListener) :
         leafView.setLayerType(LAYER_TYPE_HARDWARE, null)
         leafView.visibility = VISIBLE
         val pageTurn = PageTurn(currentPage, to, forward, from, target)
+        Log.d(TAG, "turn ${if (forward) "forward" else "back"} $currentPage -> $to")
         turn = pageTurn
         if (forward) {
             showPage(to)
@@ -397,6 +400,7 @@ class InkCanvasView(context: Context, private val listener: CanvasListener) :
 
     private fun endTurn(pageTurn: PageTurn, committed: Boolean) {
         if (turn !== pageTurn) return
+        Log.d(TAG, "turn ${pageTurn.from} -> ${pageTurn.to} ${if (committed) "done" else "back"}")
         turn = null
         turnAnimator = null
         val (page, camera) = when {
@@ -620,6 +624,7 @@ class InkCanvasView(context: Context, private val listener: CanvasListener) :
         val doc = document ?: return
         val index = currentPage
         if (index != lastVisiblePage) {
+            Log.d(TAG, "visible page $index of ${doc.pages.size}")
             lastVisiblePage = index
             listener.onVisiblePageChanged(index, doc.pages.size)
         }
@@ -694,6 +699,7 @@ class InkCanvasView(context: Context, private val listener: CanvasListener) :
 
     private companion object {
         const val NO_POINTER = -1
+        const val TAG = "TrattoCanvas"
         /** Sideways movement must dominate this much to turn a page rather than pan. */
         const val TURN_SLOPE = 1.5f
         /** Pages turn only when not zoomed in (zoomed in, one finger pans across the page). */
@@ -717,8 +723,11 @@ class InkCanvasView(context: Context, private val listener: CanvasListener) :
          */
         const val KEYCODE_LENOVO_PEN_DOUBLE_TAP = 601
 
+        /** Same gesture as sent by later Lenovo firmware (TB710FU, 2026-11-26): 612, then the system adds a PASTE. */
+        const val KEYCODE_LENOVO_PEN_DOUBLE_TAP_2 = 612
+
         /** Standard stylus tail button (API 34+) plus known vendor double-tap keys. */
-        val PEN_TOOL_SWITCH_KEYS = setOf(KeyEvent.KEYCODE_STYLUS_BUTTON_TAIL, KEYCODE_LENOVO_PEN_DOUBLE_TAP)
+        val PEN_TOOL_SWITCH_KEYS = setOf(KeyEvent.KEYCODE_STYLUS_BUTTON_TAIL, KEYCODE_LENOVO_PEN_DOUBLE_TAP, KEYCODE_LENOVO_PEN_DOUBLE_TAP_2)
     }
 }
 

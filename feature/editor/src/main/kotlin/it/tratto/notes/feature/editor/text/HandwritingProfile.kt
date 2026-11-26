@@ -47,6 +47,8 @@ class HandwritingProfile {
     }
 
     private fun remember(line: List<Stroke>, withPressure: Boolean) {
+        // Dots, dashes and lone accents are not lines of writing: they would make normal writing look huge.
+        if (heightOf(line) < MIN_LINE_HEIGHT) return
         heights.addLast(heightOf(line))
         if (withPressure) pressureOf(line)?.let { pressures.addLast(it) }
         while (heights.size > MAX_SAMPLES) heights.removeFirst()
@@ -54,7 +56,10 @@ class HandwritingProfile {
     }
 
     /** Until a few lines are known, a typical A4 handwriting line (≈ 8.5 mm) is the reference. */
-    fun usualHeight(): Float = if (heights.size < MIN_SAMPLES) DEFAULT_LINE_HEIGHT else median(heights)
+    fun usualHeight(): Float = if (heights.size < MIN_SAMPLES) DEFAULT_LINE_HEIGHT else median(heights).coerceAtLeast(MIN_LINE_HEIGHT)
+
+    /** Lines shorter than this (page units, ≈ 3 mm) are marks, not writing: never converted on their own. */
+    fun isWriting(line: List<Stroke>): Boolean = heightOf(line) >= MIN_LINE_HEIGHT
 
     private fun heightOf(line: List<Stroke>): Float = SelectionGeometry.boundsOf(line).let { it.maxY - it.minY }
 
@@ -69,6 +74,7 @@ class HandwritingProfile {
 
     companion object {
         const val DEFAULT_LINE_HEIGHT = 40f
+        const val MIN_LINE_HEIGHT = 15f
         const val HEADING1_RATIO = 2.3f
         const val HEADING2_RATIO = 1.7f
         const val BOLD_RATIO = 1.25f
