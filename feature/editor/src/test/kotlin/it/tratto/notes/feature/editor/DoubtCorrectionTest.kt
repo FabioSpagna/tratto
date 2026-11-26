@@ -142,6 +142,20 @@ class DoubtCorrectionTest {
     }
 
     @Test
+    fun eraser_removesOnlyTheWordsItGoesOver_andUndoBringsThemBack() {
+        val box = convertedBox()
+        vm.beginErase(page)
+        vm.eraseWord(box.id, "cosa", 0)
+        assertEquals("la nuova", vm.state.value.document.textBoxesOf(page).single().text) // at once
+        vm.eraseWord(box.id, "nuova", 0)
+        vm.endErase()
+        assertEquals("la", vm.state.value.document.textBoxesOf(page).single().text)
+
+        vm.undo()
+        assertEquals("la cosa nuova", vm.state.value.document.textBoxesOf(page).single().text)
+    }
+
+    @Test
     fun tapOnEmptyPaper_closesTheMenu() {
         val box = convertedBox()
         vm.onWordTapped(box.id, "cosa", 0)

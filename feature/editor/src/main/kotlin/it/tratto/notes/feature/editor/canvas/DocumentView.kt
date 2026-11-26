@@ -140,6 +140,10 @@ internal class DocumentView(context: Context) : View(context) {
             ?: boxes.firstNotNullOfOrNull { box -> hits(box).firstOrNull { it.bounds.contains(x, y, WORD_TOUCH_SLOP / scale()) } }
     }
 
+    /** The words an eraser circle of [radius] at a page point touches (one per box: the gesture moves on). */
+    fun wordsTouching(pageIndex: Int, x: Float, y: Float, radius: Float): List<WordHit> =
+        boxesOn(pageIndex).mapNotNull { box -> hits(box).firstOrNull { it.bounds.contains(x, y, radius) } }
+
     /** The word circled by [polygon] (page coordinates): the first whose centre is inside it. */
     fun wordInside(pageIndex: Int, polygon: FloatArray): WordHit? = boxesOn(pageIndex).firstNotNullOfOrNull { box ->
         hits(box).firstOrNull { SelectionGeometry.contains(polygon, (it.bounds.minX + it.bounds.maxX) / 2, (it.bounds.minY + it.bounds.maxY) / 2) }

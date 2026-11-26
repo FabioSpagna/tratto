@@ -56,14 +56,17 @@ interface CanvasListener {
      */
     fun onWordTapped(id: TextBoxId, word: String, occurrence: Int, screenX: Float, screenY: Float, screen: TextBoxScreen)
 
-    /** The eraser touched a text box. */
-    fun onEraseTextBox(id: TextBoxId)
+    /** The eraser went over a word of a text box ([occurrence] counts that word in the box as shown). */
+    fun onEraseWord(id: TextBoxId, word: String, occurrence: Int)
 
     /** A finger held still on the paper (selects the handwriting there). Page coordinates. */
     fun onLongPress(pageId: PageId, x: Float, y: Float)
 
     /** A finger tap on empty paper (clears the selection). */
     fun onEmptyTap()
+
+    /** Any pen or finger touching the page (closes the word bar: touching elsewhere means "not now"). */
+    fun onPageTouched()
 }
 
 enum class PenMode { DRAW, ERASE, LASSO }
@@ -221,7 +224,10 @@ class InkCanvasView(context: Context, private val listener: CanvasListener) :
     override fun onTouchEvent(event: MotionEvent): Boolean {
         predictor.record(event)
         // Text editing or a menu may have taken the focus: the pen double tap (a key event) must reach the canvas.
-        if (event.actionMasked == MotionEvent.ACTION_DOWN && !hasFocus()) requestFocus()
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+            if (!hasFocus()) requestFocus()
+            listener.onPageTouched()
+        }
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> onPointerDown(event)
             MotionEvent.ACTION_MOVE -> onMove(event)
@@ -553,7 +559,8 @@ class InkCanvasView(context: Context, private val listener: CanvasListener) :
         val world = toWorld(x, y)
         val pageTop = documentView.documentLayout().pageTop(erasePage)
         listener.onErase(EraserCircle(world[0], world[1] - pageTop, eraserRadiusPx / documentView.scale()))
-        documentView.textBoxAt(erasePage, world[0], world[1] - pageTop)?.let(listener::onEraseTextBox)
+        documentView.wordsTouching(erasePage, world[0], world[1] - pageTop, eraserRadiusPx / documentView.scale())
+            .forEach { listener.onEraseWord(it.boxId, it.word, it.occurrence) }
     }
 
     /** One- or two-finger navigation: pan with the focus point, pinch to zoom around it. */
