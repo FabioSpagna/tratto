@@ -2,6 +2,9 @@ package it.tratto.notes.core.model
 
 /** Whole words in text or markdown (letters and apostrophes; markdown markers are never part of a word). */
 object Words {
+    /** Anything written between spaces (words, numbers, symbols, punctuation), bullets excepted. */
+    val PIECE = Regex("[^\\s\u2022]+")
+
     /** One word: letters and apostrophes. */
     val PATTERN = Regex("[\\p{L}']+")
     private val WORD = PATTERN

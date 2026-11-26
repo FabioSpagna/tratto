@@ -149,8 +149,8 @@ class EditorViewModel @AssistedInject constructor(
     private var lastLine: ConvertedTail? = null
     /** A line just drawn through typed words: a second one over the same words deletes them. */
     private var firstStrike: FirstStrike? = null
-    /** Text boxes the eraser went over in this gesture: the box before it, and its erased words (word, occurrence). */
-    private val erasedWords = LinkedHashMap<TextBoxId, Pair<TextBox, MutableSet<Pair<String, Int>>>>()
+    /** Text boxes the eraser went over in this gesture, as they were before it. */
+    private val erasedBoxes = LinkedHashMap<TextBoxId, TextBox>()
     private val profile = HandwritingProfile()
     /** One conversion at a time: each one may extend the paragraph the previous one created. */
     private val conversion = Mutex()
@@ -501,22 +501,20 @@ class EditorViewModel @AssistedInject constructor(
 
     fun beginErase(pageId: PageId) {
         eraseSession = EraseSession(pageId, _state.value.tools.eraserMode, clock)
-        erasedWords.clear()
+        erasedBoxes.clear()
     }
 
     /**
-     * The eraser went over a word of the text: only that word disappears (at once), as part of the same undoable
-     * gesture. [occurrence] counts [word] in the text as it is shown now (earlier words of the gesture already gone).
+     * The eraser went over a piece of the text (a word, a number, a sign): only that piece disappears, at once, as
+     * part of the same undoable gesture. [shown] = its characters in the text as it is shown now.
      */
-    fun eraseWord(id: TextBoxId, word: String, occurrence: Int) {
+    fun erasePiece(id: TextBoxId, shown: IntRange) {
         val session = eraseSession ?: return
-        val shown = _state.value.document.textBoxesOf(session.pageId).firstOrNull { it.id == id } ?: return
-        val (original, erased) = erasedWords.getOrPut(id) { shown to mutableSetOf() }
-        val left = Words.rangesOf(original.text, word).indices.filter { (word to it) !in erased }
-        erased += word to (left.getOrNull(occurrence) ?: return)
-        val text = Words.remove(original.text, erased)
+        val box = _state.value.document.textBoxesOf(session.pageId).firstOrNull { it.id == id } ?: return
+        erasedBoxes.getOrPut(id) { box }
+        val text = Markdown.removeShown(box.text, shown)
         _state.update {
-            it.copy(document = if (text.isBlank()) it.document.withoutTextBox(shown) else it.document.withTextBox(original.copy(text = text, doubts = original.doubtsStillIn(text))))
+            it.copy(document = if (text.isBlank()) it.document.withoutTextBox(box) else it.document.withTextBox(box.copy(text = text, doubts = box.doubtsStillIn(text))))
         }
     }
 
@@ -532,10 +530,10 @@ class EditorViewModel @AssistedInject constructor(
         eraseSession = null
         val boxes = _state.value.document.textBoxesOf(session.pageId)
         val edit = session.toEdit(_state.value.document.strokesOf(session.pageId)).copy(
-            textBoxesRemoved = erasedWords.values.map { it.first },
-            textBoxesAdded = erasedWords.keys.mapNotNull { id -> boxes.firstOrNull { it.id == id } },
+            textBoxesRemoved = erasedBoxes.values.toList(),
+            textBoxesAdded = erasedBoxes.keys.mapNotNull { id -> boxes.firstOrNull { it.id == id } },
         )
-        erasedWords.clear()
+        erasedBoxes.clear()
         if (edit.isEmpty) return // nothing erased: keep undo on the page last edited
         history.record(edit)
         content.saveStrokeEdit(edit.pageId, edit.removed, edit.added)

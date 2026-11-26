@@ -21,6 +21,7 @@ import it.tratto.notes.core.model.StrokeId
 import it.tratto.notes.core.model.TextBox
 import it.tratto.notes.core.model.TextBoxId
 import it.tratto.notes.core.inkcodec.SelectionGeometry
+import it.tratto.notes.core.model.Words
 import it.tratto.notes.feature.editor.document.Camera
 import it.tratto.notes.feature.editor.document.DocumentLayout
 import it.tratto.notes.feature.editor.document.EditorDocument
@@ -140,9 +141,14 @@ internal class DocumentView(context: Context) : View(context) {
             ?: boxes.firstNotNullOfOrNull { box -> hits(box).firstOrNull { it.bounds.contains(x, y, WORD_TOUCH_SLOP / scale()) } }
     }
 
-    /** The words an eraser circle of [radius] at a page point touches (one per box: the gesture moves on). */
-    fun wordsTouching(pageIndex: Int, x: Float, y: Float, radius: Float): List<WordHit> =
-        boxesOn(pageIndex).mapNotNull { box -> hits(box).firstOrNull { it.bounds.contains(x, y, radius) } }
+    /**
+     * The written pieces (words, numbers, signs) an eraser circle of [radius] at a page point touches, one per box
+     * (the gesture moves on): box id and the piece's characters in the text as shown.
+     */
+    fun wordsTouching(pageIndex: Int, x: Float, y: Float, radius: Float): List<Pair<TextBoxId, IntRange>> =
+        boxesOn(pageIndex).mapNotNull { box ->
+            typesetter.wordsIn(layoutOf(box), box, Words.PIECE).firstOrNull { it.bounds.contains(x, y, radius) }?.let { box.id to it.shown }
+        }
 
     /** The word circled by [polygon] (page coordinates): the first whose centre is inside it. */
     fun wordInside(pageIndex: Int, polygon: FloatArray): WordHit? = boxesOn(pageIndex).firstNotNullOfOrNull { box ->

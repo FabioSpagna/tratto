@@ -166,6 +166,7 @@ class FakeTextMetrics : it.tratto.notes.core.export.TextBoxMetrics {
                 it.tratto.notes.core.export.PlacedWord(
                     m.value, seen.merge(m.value, 1, Int::plus)!! - 1,
                     it.tratto.notes.core.model.Bounds(box.x + m.range.first * advance, top, box.x + (m.range.last + 1) * advance, top + box.fontSize),
+                    m.range,
                 )
             }.toList()
         }

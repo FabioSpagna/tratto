@@ -72,7 +72,7 @@ internal fun EditorCanvas(
                 currentOnDoubtScreen(Offset(screenX, screenY))
                 viewModel.onWordTapped(id, word, occurrence)
             }
-            override fun onEraseWord(id: TextBoxId, word: String, occurrence: Int) = viewModel.eraseWord(id, word, occurrence)
+            override fun onErasePiece(id: TextBoxId, shown: IntRange) = viewModel.erasePiece(id, shown)
             override fun onEmptyTap() = viewModel.onEmptyTap()
             override fun onPageTouched() = viewModel.dismissDoubt()
             override fun onLongPress(pageId: PageId, x: Float, y: Float) = viewModel.onLongPress(pageId, x, y)

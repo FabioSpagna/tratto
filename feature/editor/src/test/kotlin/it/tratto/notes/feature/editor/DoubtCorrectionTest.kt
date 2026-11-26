@@ -145,9 +145,9 @@ class DoubtCorrectionTest {
     fun eraser_removesOnlyTheWordsItGoesOver_andUndoBringsThemBack() {
         val box = convertedBox()
         vm.beginErase(page)
-        vm.eraseWord(box.id, "cosa", 0)
+        vm.erasePiece(box.id, 3..6) // "cosa"
         assertEquals("la nuova", vm.state.value.document.textBoxesOf(page).single().text) // at once
-        vm.eraseWord(box.id, "nuova", 0)
+        vm.erasePiece(box.id, 3..7) // "nuova" in "la nuova"
         vm.endErase()
         assertEquals("la", vm.state.value.document.textBoxesOf(page).single().text)
 

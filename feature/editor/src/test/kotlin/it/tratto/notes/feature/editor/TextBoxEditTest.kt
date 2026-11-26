@@ -45,7 +45,7 @@ class TextBoxEditTest {
     fun eraser_removesTextBox_andUndoBringsItBack() {
         val box = convertedBox()
         vm.beginErase(page)
-        vm.eraseWord(box.id, "appunti", 0)
+        vm.erasePiece(box.id, 0..6) // "appunti"
         vm.endErase()
         assertTrue(vm.state.value.document.textBoxesOf(page).isEmpty())
 

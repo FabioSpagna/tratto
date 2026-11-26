@@ -61,6 +61,31 @@ object Markdown {
 
     fun plain(source: String): String = render(source).text
 
+    /**
+     * [source] without what is shown at [shown] (offsets in the rendered text, as laid out on the page) and the
+     * space after it (or before it, at the end of a line); markers left empty ("****", "# ") go too.
+     */
+    fun removeShown(source: String, shown: IntRange): String {
+        val sourceOf = IntArray(source.length)
+        val spans = spans(source)
+        val bullets = spans.filter { it.style == MdStyle.BULLET }.mapTo(HashSet()) { it.start }
+        val hidden = BooleanArray(source.length)
+        spans.filter { it.style == MdStyle.MARKUP && it.start !in bullets }.forEach { s -> for (i in s.start until s.end) hidden[i] = true }
+        var count = 0
+        for (i in source.indices) if (!hidden[i]) sourceOf[count++] = i
+        if (shown.first < 0 || shown.last >= count) return source
+        var start = sourceOf[shown.first]
+        var end = sourceOf[shown.last] + 1
+        when {
+            end < source.length && source[end] == ' ' -> end++
+            start > 0 && source[start - 1] == ' ' -> start--
+        }
+        return source.removeRange(start, end).replace(EMPTY_MARKERS, "").replace(DOUBLE_SPACE, " ").trim()
+    }
+
+    private val EMPTY_MARKERS = Regex("\\*\\*\\s*\\*\\*|(?m)^#{1,2} *$")
+    private val DOUBLE_SPACE = Regex(" {2,}")
+
     fun bold(text: String) = "**$text**"
 
     fun heading(level: Int, text: String) = "#".repeat(level) + " " + text

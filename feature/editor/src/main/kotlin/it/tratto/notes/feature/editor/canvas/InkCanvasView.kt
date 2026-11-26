@@ -56,8 +56,8 @@ interface CanvasListener {
      */
     fun onWordTapped(id: TextBoxId, word: String, occurrence: Int, screenX: Float, screenY: Float, screen: TextBoxScreen)
 
-    /** The eraser went over a word of a text box ([occurrence] counts that word in the box as shown). */
-    fun onEraseWord(id: TextBoxId, word: String, occurrence: Int)
+    /** The eraser went over a piece of a text box (word, number, sign): [shown] = its characters as shown. */
+    fun onErasePiece(id: TextBoxId, shown: IntRange)
 
     /** A finger held still on the paper (selects the handwriting there). Page coordinates. */
     fun onLongPress(pageId: PageId, x: Float, y: Float)
@@ -560,7 +560,7 @@ class InkCanvasView(context: Context, private val listener: CanvasListener) :
         val pageTop = documentView.documentLayout().pageTop(erasePage)
         listener.onErase(EraserCircle(world[0], world[1] - pageTop, eraserRadiusPx / documentView.scale()))
         documentView.wordsTouching(erasePage, world[0], world[1] - pageTop, eraserRadiusPx / documentView.scale())
-            .forEach { listener.onEraseWord(it.boxId, it.word, it.occurrence) }
+            .forEach { listener.onErasePiece(it.first, it.second) }
     }
 
     /** One- or two-finger navigation: pan with the focus point, pinch to zoom around it. */

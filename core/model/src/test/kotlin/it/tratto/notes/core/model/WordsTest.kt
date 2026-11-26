@@ -22,3 +22,17 @@ class WordsTest {
         assertEquals(setOf("la"), box.doubtsStillIn("la casa").keys)
     }
 }
+
+class RemoveShownTest {
+    @Test
+    fun `numbers, signs and words go, wherever they are`() {
+        // shown: "a l' 8e a" -> "8e" is at 5..6
+        assertEquals("a l' a", Markdown.removeShown("a l' 8e a", 5..6))
+        // shown: "ciao mondo" (bold markers hidden): "ciao" at 0..3
+        assertEquals("**mondo**", Markdown.removeShown("**ciao mondo**", 0..3))
+        // a heading left empty disappears with its marker
+        assertEquals("testo", Markdown.removeShown("# Titolo\ntesto", 0..5))
+        // a whole bold word: no empty markers left
+        assertEquals("la nuova", Markdown.removeShown("la **cosa** nuova", 3..6))
+    }
+}

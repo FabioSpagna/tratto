@@ -25,8 +25,11 @@ interface TextBoxMetrics {
     fun words(box: TextBox): List<PlacedWord>
 }
 
-/** A word of a text box: [occurrence] counts the same word before it in the box; [bounds] in page units. */
-data class PlacedWord(val word: String, val occurrence: Int, val bounds: Bounds)
+/**
+ * A word of a text box: [occurrence] counts the same word before it in the box; [bounds] in page units;
+ * [shown] = its characters in the text as laid out (markdown markers hidden).
+ */
+data class PlacedWord(val word: String, val occurrence: Int, val bounds: Bounds, val shown: IntRange)
 
 /**
  * Lays out a text box's markdown as it appears on the page and in the PDF (markers hidden, headings larger,
@@ -60,11 +63,14 @@ class TextBoxTypesetter(typeface: Typeface?) : TextBoxMetrics {
 
     override fun words(box: TextBox): List<PlacedWord> = wordsIn(layout(box, 0), box)
 
-    /** Words of an already laid-out [box] (the editor keeps its layouts cached). */
-    fun wordsIn(layout: StaticLayout, box: TextBox): List<PlacedWord> {
+    /**
+     * Words of an already laid-out [box] (the editor keeps its layouts cached); with [Words.PIECE] instead of the
+     * default pattern, every written piece (numbers, symbols, punctuation too), as the eraser sees them.
+     */
+    fun wordsIn(layout: StaticLayout, box: TextBox, pattern: Regex = Words.PATTERN): List<PlacedWord> {
         val text = layout.text.toString()
         val seen = HashMap<String, Int>()
-        return Words.PATTERN.findAll(text).toList().map { match ->
+        return pattern.findAll(text).toList().map { match ->
             val range = match.range
             val line = layout.getLineForOffset(range.first)
             val left = layout.getPrimaryHorizontal(range.first)
@@ -74,6 +80,7 @@ class TextBoxTypesetter(typeface: Typeface?) : TextBoxMetrics {
             PlacedWord(
                 match.value, occurrence,
                 Bounds(box.x + left, box.y + layout.getLineTop(line), box.x + right, box.y + layout.getLineBaseline(line).toFloat()),
+                range,
             )
         }
     }
