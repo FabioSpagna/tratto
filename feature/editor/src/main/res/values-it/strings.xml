@@ -71,4 +71,7 @@
     <string name="format_heading1">Titolo</string>
     <string name="format_heading2">Sottotitolo</string>
     <string name="format_bullets">Elenco puntato</string>
+    <!-- Menu under a doubtful (underlined) word -->
+    <string name="doubt_keep">Va bene</string>
+    <string name="doubt_handwriting">Torna a mano</string>
 </resources>

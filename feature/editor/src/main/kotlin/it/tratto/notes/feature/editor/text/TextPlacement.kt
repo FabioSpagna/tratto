@@ -5,8 +5,8 @@ import it.tratto.notes.core.model.Markdown
 import it.tratto.notes.core.model.TextBox
 import kotlin.math.abs
 
-/** A recognized handwritten line: its text, where it was written and how it should look. */
-data class ConvertedLine(val text: String, val bounds: Bounds, val style: LineStyle)
+/** A recognized handwritten line: its text, where it was written, how it should look and the words worth checking. */
+data class ConvertedLine(val text: String, val bounds: Bounds, val style: LineStyle, val doubts: Map<String, List<String>> = emptyMap())
 
 /** Where converted text goes: appended to [box] after [separator] (same paragraph or next line). */
 data class Continuation(val box: TextBox, val separator: String)

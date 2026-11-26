@@ -29,6 +29,7 @@ import it.tratto.notes.core.model.PageBackground
 import it.tratto.notes.core.model.PageId
 import it.tratto.notes.core.model.Stroke
 import it.tratto.notes.core.model.ToolType
+import it.tratto.notes.core.model.Words
 import it.tratto.notes.feature.editor.document.Camera
 import it.tratto.notes.feature.editor.document.Edit
 import it.tratto.notes.feature.editor.document.EditorDocument
@@ -84,7 +85,17 @@ data class EditorUiState(
     val paper: PaperTheme = PaperTheme.SYSTEM,
     /** A file ready to be shared with the Android share sheet. */
     val share: ShareRequest? = null,
+    /** The underlined word the user tapped, with its other readings. */
+    val doubt: DoubtMenu? = null,
+    /** What the recognizer reads in the line being written (auto-convert), shown faintly above it. */
+    val livePreview: LivePreview? = null,
 )
+
+/** Live reading of the line being written: [bounds] = the handwriting, page units. */
+data class LivePreview(val pageId: PageId, val bounds: Bounds, val text: String)
+
+/** Menu for a doubtful word: [occurrence] counts [word] in the box text; [canRestore] = its handwriting is kept. */
+data class DoubtMenu(val boxId: TextBoxId, val word: String, val occurrence: Int, val alternatives: List<String>, val canRestore: Boolean)
 
 enum class ExportKind { PAGE_PDF, NOTEBOOK_PDF, TEXT }
 
@@ -116,6 +127,7 @@ class EditorViewModel @AssistedInject constructor(
     /** Strokes written since the last automatic conversion (one line at a time). */
     private val autoPending = LinkedHashMap<StrokeId, PageId>()
     private var autoJob: Job? = null
+    private var previewJob: Job? = null
     private val erasedBoxes = LinkedHashMap<TextBoxId, TextBox>()
     private val profile = HandwritingProfile()
     /** One conversion at a time: each one may extend the paragraph the previous one created. */
@@ -146,7 +158,7 @@ class EditorViewModel @AssistedInject constructor(
             }
         }
         viewModelScope.launch {
-            settings.autoConvert.collect { enabled -> _state.update { it.copy(autoConvert = enabled) } }
+            settings.autoConvert.collect { enabled -> _state.update { it.copy(autoConvert = enabled, livePreview = it.livePreview.takeIf { enabled }) } }
         }
         viewModelScope.launch {
             settings.strikeToErase.collect { enabled -> _state.update { it.copy(strikeToErase = enabled) } }
@@ -225,6 +237,27 @@ class EditorViewModel @AssistedInject constructor(
             Log.d(TAG, "auto: pause ${AUTO_CONVERT_DELAY} ms -> convert pending (${autoPending.size} strokes)")
             flushAutoConvert()
         }
+        schedulePreview(stroke.pageId)
+    }
+
+    /**
+     * Reads the line being written right after each stroke (dictionary only, no AI: tens of ms), so the user sees
+     * at once whether the writing is understood. A newer stroke cancels the previous reading.
+     */
+    private fun schedulePreview(pageId: PageId) {
+        previewJob?.cancel()
+        val ids = autoPending.keys.toSet()
+        previewJob = viewModelScope.launch {
+            delay(PREVIEW_DELAY)
+            val pageStrokes = _state.value.document.strokesOf(pageId).filter { it.tool != ToolType.HIGHLIGHTER }
+            val strokes = DrawingFilter.split(pageStrokes.filter { it.id in ids }, pageStrokes, profile.usualHeight()).text
+            if (strokes.isEmpty()) return@launch
+            val bounds = SelectionGeometry.boundsOf(strokes)
+            val context = textBefore(pageId, bounds)
+            val text = corrector.read(recognizer.candidates(strokes, preContext = context), recognizer.language, context, useAi = false)
+                ?.text?.trim().orEmpty()
+            _state.update { it.copy(livePreview = text.takeIf(String::isNotEmpty)?.let { t -> LivePreview(pageId, bounds, t) }) }
+        }
     }
 
     private fun startsAnotherLine(stroke: Stroke): Boolean {
@@ -242,6 +275,8 @@ class EditorViewModel @AssistedInject constructor(
     /** Converts what is pending in its own job, so a new stroke never cancels a conversion halfway. */
     private fun flushAutoConvert() {
         autoJob?.cancel()
+        previewJob?.cancel()
+        _state.update { it.copy(livePreview = null) }
         val batch = autoPending.entries.groupBy({ it.value }, { it.key })
         autoPending.clear()
         batch.forEach { (pageId, ids) ->
@@ -262,20 +297,51 @@ class EditorViewModel @AssistedInject constructor(
         val lines = recognizeLines(pageId, strokes)
         Log.d(TAG, "convert: ${lines.size} line(s): " + lines.joinToString { "'${it.text}' ${it.style} h=${(it.bounds.maxY - it.bounds.minY).toInt()}" })
         if (lines.isEmpty()) return false
-        placeText(pageId, strokes, lines)
+        val box = placeText(pageId, strokes, lines)
+        reviewLater(box)
         return true
     }
+
+    /**
+     * The optional local AI rereads the page and settles the paragraph's doubtful words (in the background, so
+     * writing never waits): a word it confirms loses its underline, a word it changes keeps one, with the original
+     * reading offered back. Skipped if the paragraph changed meanwhile.
+     */
+    private fun reviewLater(box: TextBox) {
+        if (box.doubts.values.none { it.isNotEmpty() }) return
+        viewModelScope.launch {
+            val picks = corrector.review(pageText(box.pageId), Markdown.plain(box.text), box.doubts, recognizer.language)
+            if (picks.isEmpty()) return@launch
+            val current = boxById(box.id)?.takeIf { it == box } ?: return@launch
+            var text = current.text
+            val doubts = current.doubts.toMutableMap()
+            picks.forEach { (word, pick) ->
+                doubts.remove(word)
+                if (pick != word) {
+                    text = Words.replace(text, word, 0, pick)
+                    if (Words.of(pick).size == 1) doubts[pick] = listOf(word)
+                }
+            }
+            Log.d(TAG, "review: $picks -> '$text'")
+            replaceBox(current, current.copy(text = text, doubts = doubts))
+        }
+    }
+
+    /** Everything typed on the page, top to bottom: what the page is about, for the AI. */
+    private fun pageText(pageId: PageId): String =
+        _state.value.document.textBoxesOf(pageId).sortedBy { it.y }.joinToString("\n") { Markdown.plain(it.text) }
 
     private suspend fun recognizeLines(pageId: PageId, strokes: List<Stroke>): List<ConvertedLine> {
         val groups = SelectionGeometry.groupIntoLines(strokes)
         var context = textBefore(pageId, SelectionGeometry.boundsOf(groups.first()))
         return groups.mapNotNull { line ->
             val candidates = recognizer.candidates(line, preContext = context)
-            val text = corrector.choose(candidates, recognizer.language, context)?.trim().orEmpty()
+            val reading = corrector.read(candidates, recognizer.language, "${pageText(pageId)}\n$context".trim().takeLast(AI_CONTEXT_CHARS))
+            val text = reading?.text?.trim().orEmpty()
             Log.d(TAG, "line: ${line.size} strokes candidates=${candidates.size} chosen='$text'")
             if (text.isEmpty()) return@mapNotNull null
             context = "$context $text".takeLast(PRE_CONTEXT_CHARS)
-            ConvertedLine(text, SelectionGeometry.boundsOf(line), profile.classify(line))
+            ConvertedLine(text, SelectionGeometry.boundsOf(line), profile.classify(line), reading?.doubts.orEmpty())
         }
     }
 
@@ -291,14 +357,22 @@ class EditorViewModel @AssistedInject constructor(
      * Replaces the handwriting with markdown text in one undoable step: appended to the paragraph it continues,
      * or as a new paragraph where it was written, always at the body size (headings scale from it).
      */
-    private fun placeText(pageId: PageId, strokes: List<Stroke>, lines: List<ConvertedLine>) {
+    private fun placeText(pageId: PageId, strokes: List<Stroke>, lines: List<ConvertedLine>): TextBox {
         val markdown = TextPlacement.join(lines)
         val bounds = SelectionGeometry.boundsOf(strokes)
         val boxes = _state.value.document.textBoxesOf(pageId)
         val continuation = TextPlacement.continuation(boxes, lines.first(), TextPlacement.markdownOf(lines.first()), metrics::height)
+        val doubts = lines.fold(emptyMap<String, List<String>>()) { all, line -> all + line.doubts }
+        val sources = strokes.map { it.id }
         val (removedBox, addedBox) = if (continuation != null) {
             val box = continuation.box
-            box to box.copy(text = box.text + continuation.separator + markdown, width = maxOf(box.width, bounds.maxX - box.x))
+            box to box.copy(
+                text = box.text + continuation.separator + markdown,
+                width = maxOf(box.width, bounds.maxX - box.x),
+                doubts = box.doubts + doubts,
+                // A paragraph without known handwriting (older versions) cannot be brought back as a whole.
+                sourceStrokeIds = if (box.sourceStrokeIds.isEmpty()) emptyList() else box.sourceStrokeIds + sources,
+            )
         } else {
             null to TextBox(
                 id = TextBoxId.new(),
@@ -307,12 +381,15 @@ class EditorViewModel @AssistedInject constructor(
                 y = bounds.minY,
                 width = (bounds.maxX - bounds.minX).coerceAtLeast(MIN_TEXT_WIDTH),
                 text = markdown,
+                doubts = doubts,
+                sourceStrokeIds = sources,
             )
         }
         Log.d(TAG, "place: " + (continuation?.let { "append to '${it.box.text.takeLast(30)}' with '${it.separator}'" } ?: "new box") + " -> '${addedBox.text}'")
         val edit = Edit(pageId, strokes, emptyList(), textBoxesAdded = listOf(addedBox), textBoxesRemoved = listOfNotNull(removedBox))
         history.record(edit)
         applyAndSave(edit)
+        return addedBox
     }
 
     fun beginErase(pageId: PageId) {
@@ -417,6 +494,7 @@ class EditorViewModel @AssistedInject constructor(
 
     /** A finger tap on empty paper: closes text editing (saving it) and clears the selection. */
     fun onEmptyTap() {
+        dismissDoubt()
         finishTextEditing()
         clearSelection()
     }
@@ -462,8 +540,8 @@ class EditorViewModel @AssistedInject constructor(
     // --- Text boxes ---
 
     fun onTextBoxTapped(id: TextBoxId) {
-        val box = _state.value.document.textBoxes.values.flatten().firstOrNull { it.id == id } ?: return
-        _state.update { it.copy(editingTextBox = box, textDraft = box.text) }
+        val box = boxById(id) ?: return
+        _state.update { it.copy(editingTextBox = box, textDraft = box.text, doubt = null) }
     }
 
     fun onTextDraftChange(text: String) = _state.update { it.copy(textDraft = text) }
@@ -479,16 +557,74 @@ class EditorViewModel @AssistedInject constructor(
         if (trimmed.isEmpty()) {
             commitBoxEdit(Edit(old.pageId, emptyList(), emptyList(), textBoxesRemoved = listOf(old)))
         } else {
-            commitBoxEdit(Edit(old.pageId, emptyList(), emptyList(), textBoxesAdded = listOf(old.copy(text = trimmed)), textBoxesRemoved = listOf(old)))
+            replaceBox(old, old.copy(text = trimmed, doubts = old.doubtsStillIn(trimmed)))
         }
     }
 
-    /** Words the user added or corrected by hand (e.g. "Fabro" → "Fabio") enrich the personal dictionary. */
+    /**
+     * Words the user added or corrected by hand (e.g. "Fabro" → "Fabio") enrich the personal dictionary; when the
+     * number of words is unchanged, each replaced word is remembered as a correction too.
+     */
     private fun learnWords(before: String, after: String) {
-        val old = WORD.findAll(before).map { it.value }.toSet()
-        val added = WORD.findAll(after).map { it.value }.filterNot { it in old }.toList()
-        if (added.isNotEmpty()) viewModelScope.launch { corrector.learn(added, recognizer.language) }
+        val oldWords = Words.of(before)
+        val newWords = Words.of(after)
+        val added = newWords.filterNot { it in oldWords.toSet() }
+        val corrections = if (oldWords.size == newWords.size) oldWords.zip(newWords).filter { (a, b) -> a != b } else emptyList()
+        if (added.isEmpty() && corrections.isEmpty()) return
+        viewModelScope.launch {
+            corrector.learn(added, recognizer.language)
+            corrections.forEach { (wrong, right) -> corrector.learnCorrection(wrong, right, recognizer.language) }
+        }
     }
+
+    private fun replaceBox(old: TextBox, new: TextBox) =
+        commitBoxEdit(Edit(old.pageId, emptyList(), emptyList(), textBoxesAdded = listOf(new), textBoxesRemoved = listOf(old)))
+
+    // --- Doubtful words (inline correction) ---
+
+    /** A finger tap on an underlined word: offer its other readings. [occurrence] counts that word in the box. */
+    fun onDoubtTapped(id: TextBoxId, word: String, occurrence: Int) {
+        finishTextEditing()
+        val box = boxById(id) ?: return
+        val alternatives = box.doubts[word] ?: return
+        _state.update { it.copy(doubt = DoubtMenu(id, word, occurrence, alternatives, box.sourceStrokeIds.isNotEmpty())) }
+    }
+
+    fun dismissDoubt() = _state.update { it.copy(doubt = null) }
+
+    /** Replaces the tapped word with [alternative] (undoable) and remembers the correction. */
+    fun chooseAlternative(alternative: String) {
+        val menu = _state.value.doubt ?: return
+        val box = boxById(menu.boxId) ?: return dismissDoubt()
+        dismissDoubt()
+        val text = Words.replace(box.text, menu.word, menu.occurrence, alternative)
+        replaceBox(box, box.copy(text = text, doubts = box.doubts - menu.word))
+        viewModelScope.launch { corrector.learnCorrection(menu.word, alternative, recognizer.language) }
+    }
+
+    /** The tapped word is right: no more underline, and an unusual word (a name) becomes a personal word. */
+    fun keepDoubtWord() {
+        val menu = _state.value.doubt ?: return
+        val box = boxById(menu.boxId) ?: return dismissDoubt()
+        dismissDoubt()
+        replaceBox(box, box.copy(doubts = box.doubts - menu.word))
+        viewModelScope.launch { corrector.learn(listOf(menu.word), recognizer.language) }
+    }
+
+    /** Brings back the handwriting the paragraph was converted from, in place of the text (undoable). */
+    fun restoreHandwriting() {
+        val menu = _state.value.doubt ?: return
+        val box = boxById(menu.boxId) ?: return dismissDoubt()
+        dismissDoubt()
+        viewModelScope.launch {
+            val alive = _state.value.document.strokesOf(box.pageId).mapTo(HashSet()) { it.id }
+            val strokes = content.strokes(box.sourceStrokeIds).filter { it.id !in alive && it.pageId == box.pageId }
+            if (strokes.isEmpty()) return@launch
+            commitBoxEdit(Edit(box.pageId, emptyList(), strokes, textBoxesRemoved = listOf(box)))
+        }
+    }
+
+    private fun boxById(id: TextBoxId): TextBox? = _state.value.document.textBoxes.values.flatten().firstOrNull { it.id == id }
 
     fun deleteTextBox() {
         val box = _state.value.editingTextBox ?: return
@@ -571,9 +707,12 @@ class EditorViewModel @AssistedInject constructor(
         const val INITIAL_INDEX_DELAY = 10_000L
         const val MIN_TEXT_WIDTH = 240f
         const val AUTO_CONVERT_DELAY = 2_500L
+        /** Short wait after a stroke so a quick "i" dot or accent does not trigger a reading of its own. */
+        const val PREVIEW_DELAY = 150L
         const val PRE_CONTEXT_CHARS = 40
+        /** Page text the local AI sees when it corrects a line (the topic, not just the previous words). */
+        const val AI_CONTEXT_CHARS = 600
         const val TAG = "TrattoConvert"
-        val WORD = Regex("\\p{L}+")
         const val PROFILE_SEED_STROKES = 400
         const val MIME_PDF = "application/pdf"
         const val MIME_TEXT = "text/plain"

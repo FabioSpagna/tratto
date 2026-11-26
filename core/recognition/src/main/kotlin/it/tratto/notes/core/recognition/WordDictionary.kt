@@ -17,6 +17,24 @@ class WordDictionary(private val frequencies: Map<String, Long>) {
 
     fun frequency(word: String): Long = frequencies[word.lowercase()] ?: 0L
 
+    private val alphabet: Set<Char> by lazy { frequencies.keys.flatMapTo(HashSet()) { it.toList() } }
+
+    /** Known words one edit (letter changed, added, removed or two swapped) away from [word], most common first. */
+    fun neighbours(word: String): List<String> {
+        val w = word.lowercase()
+        val edits = HashSet<String>()
+        for (i in 0..w.length) {
+            if (i < w.length) edits += w.removeRange(i, i + 1)
+            if (i < w.length - 1) edits += w.substring(0, i) + w[i + 1] + w[i] + w.substring(i + 2)
+            for (c in alphabet) {
+                edits += w.substring(0, i) + c + w.substring(i)
+                if (i < w.length) edits += w.substring(0, i) + c + w.substring(i + 1)
+            }
+        }
+        edits -= w
+        return edits.filter { it in frequencies }.sortedByDescending { frequencies[it] }
+    }
+
     /** Log-frequency score: higher for common words, 0 for unknown ones. */
     fun score(word: String): Double = ln(frequency(word) + 1.0)
 

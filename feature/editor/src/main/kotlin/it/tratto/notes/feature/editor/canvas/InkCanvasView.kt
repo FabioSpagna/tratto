@@ -44,6 +44,9 @@ interface CanvasListener {
     /** A finger tap on a text box. */
     fun onTextBoxTapped(id: TextBoxId, screen: TextBoxScreen)
 
+    /** A tap on an underlined (doubtful) word; [screenX], [screenY] = just below the word, in view px. */
+    fun onDoubtTapped(id: TextBoxId, word: String, occurrence: Int, screenX: Float, screenY: Float)
+
     /** The eraser touched a text box. */
     fun onEraseTextBox(id: TextBoxId)
 
@@ -146,8 +149,16 @@ class InkCanvasView(context: Context, private val listener: CanvasListener) :
         get() = documentView.camera
         set(value) = applyCamera(value)
 
-    fun render(newDocument: EditorDocument, newPen: PenSettings, newColors: CanvasColors, selection: SelectionBox?, editing: TextBoxId?) {
+    fun render(
+        newDocument: EditorDocument,
+        newPen: PenSettings,
+        newColors: CanvasColors,
+        selection: SelectionBox?,
+        editing: TextBoxId?,
+        preview: LivePreviewText? = null,
+    ) {
         documentView.editingTextBox = editing
+        documentView.livePreview = preview
         pen = newPen
         colors = newColors
         documentView.selection = selection
@@ -350,13 +361,23 @@ class InkCanvasView(context: Context, private val listener: CanvasListener) :
         val pageIndex = layout.pageIndexAt(world[1])
         val box = if (pageIndex >= 0) documentView.textBoxAt(pageIndex, world[0], world[1] - layout.pageTop(pageIndex)) else null
         documentView.highlight = null
+        val s = documentView.scale()
+        val pageTop = layout.pageTop(pageIndex.coerceAtLeast(0))
+        val doubt = if (pageIndex >= 0) documentView.doubtAt(pageIndex, world[0], world[1] - pageTop) else null
+        if (doubt != null) {
+            val camera = documentView.camera
+            listener.onDoubtTapped(
+                doubt.boxId, doubt.word, doubt.occurrence,
+                screenX = (doubt.bounds.minX - camera.left) * s,
+                screenY = (pageTop + doubt.bounds.maxY - camera.top) * s,
+            )
+            return
+        }
         if (box == null) {
             listener.onEmptyTap()
             return
         }
-        val s = documentView.scale()
         val tb = doc.textBoxesOf(doc.pages[pageIndex].id).first { it.id == box }
-        val pageTop = layout.pageTop(pageIndex)
         val screen = TextBoxScreen(
             left = (tb.x - documentView.camera.left) * s,
             top = (pageTop + tb.y - documentView.camera.top) * s,

@@ -7,6 +7,7 @@ import android.graphics.DashPathEffect
 import android.graphics.Paint
 import android.graphics.Path
 import android.text.StaticLayout
+import android.text.TextPaint
 import it.tratto.notes.core.export.TextBoxTypesetter
 import android.view.View
 import androidx.core.content.res.ResourcesCompat
@@ -19,6 +20,7 @@ import it.tratto.notes.core.model.PageId
 import it.tratto.notes.core.model.StrokeId
 import it.tratto.notes.core.model.TextBox
 import it.tratto.notes.core.model.TextBoxId
+import it.tratto.notes.core.model.Words
 import it.tratto.notes.feature.editor.document.Camera
 import it.tratto.notes.feature.editor.document.DocumentLayout
 import it.tratto.notes.feature.editor.document.EditorDocument
@@ -33,6 +35,12 @@ data class CanvasColors(
     val darkPaper: Boolean,
     val accent: Int,
 )
+
+/** An underlined word under a tap: its box, the word, which occurrence in the box, and its area (page units). */
+data class DoubtHit(val boxId: TextBoxId, val word: String, val occurrence: Int, val bounds: Bounds)
+
+/** Live reading of the line being written, drawn faintly just above its handwriting (page coordinates). */
+data class LivePreviewText(val pageId: PageId, val bounds: Bounds, val text: String)
 
 /** The selected area of a page (page coordinates), outlined while a lasso selection is active. */
 data class SelectionBox(val pageId: PageId, val bounds: Bounds)
@@ -55,6 +63,14 @@ internal class DocumentView(context: Context) : View(context) {
     private var textColor = 0
     private val textLayouts = HashMap<TextBoxId, Pair<TextBox, StaticLayout>>()
     private val outlinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val previewPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = ResourcesCompat.getFont(context, it.tratto.notes.core.designsystem.R.font.inter_variable)
+        textSize = TextBox.DEFAULT_FONT_SIZE * PREVIEW_TEXT_SCALE
+    }
+    private val doubtPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+    }
     private val lassoPath = Path()
 
     private var document: EditorDocument? = null
@@ -82,6 +98,12 @@ internal class DocumentView(context: Context) : View(context) {
             invalidate()
         }
 
+    var livePreview: LivePreviewText? = null
+        set(value) {
+            if (field != value) invalidate()
+            field = value
+        }
+
     /** Text box being edited in place (drawn by the editor overlay instead). */
     var editingTextBox: TextBoxId? = null
         set(value) {
@@ -96,6 +118,15 @@ internal class DocumentView(context: Context) : View(context) {
             val height = layoutOf(box).height
             x >= box.x && x <= box.x + box.width && y >= box.y && y <= box.y + height
         }?.id
+    }
+
+    /** The underlined word at a page point (with a finger-sized margin), if any. */
+    fun doubtAt(pageIndex: Int, x: Float, y: Float): DoubtHit? {
+        val page = document?.pages?.getOrNull(pageIndex) ?: return null
+        val margin = DOUBT_TOUCH_SLOP / scale()
+        return document?.textBoxesOf(page.id).orEmpty().asReversed().firstNotNullOfOrNull { box ->
+            doubtRanges(box).firstOrNull { it.bounds.contains(x, y, margin) }
+        }
     }
 
     var camera: Camera = Camera()
@@ -162,8 +193,9 @@ internal class DocumentView(context: Context) : View(context) {
             strokes.forEach { if (it.tool.drawnUnderInk) draw(canvas, it, colors) }
             strokes.forEach { if (!it.tool.drawnUnderInk) draw(canvas, it, colors) }
             canvas.withMatrix(strokeToScreen) {
-                doc.textBoxesOf(page.id).forEach { box -> if (box.id != editingTextBox) drawTextBox(this, box) }
+                doc.textBoxesOf(page.id).forEach { box -> if (box.id != editingTextBox) drawTextBox(this, box, s) }
                 selection?.takeIf { it.pageId == page.id }?.let { drawSelection(this, it, s, colors) }
+                livePreview?.takeIf { it.pageId == page.id }?.let { drawPreview(this, it) }
                 highlight?.takeIf { it.pageId == page.id }?.let { h ->
                     highlightPaint.color = (colors.accent and 0x00FFFFFF) or 0x33000000
                     val pad = 6f / s
@@ -174,8 +206,44 @@ internal class DocumentView(context: Context) : View(context) {
         lasso?.let { drawLasso(canvas, it, s, colors) }
     }
 
-    private fun drawTextBox(canvas: Canvas, box: TextBox) {
+    private fun drawTextBox(canvas: Canvas, box: TextBox, s: Float) {
         canvas.withTranslation(box.x, box.y) { layoutOf(box).draw(this) }
+        if (box.doubts.isEmpty()) return
+        // Thin dotted line under each doubtful word, constant on screen at any zoom.
+        doubtPaint.color = (textColor and 0x00FFFFFF) or 0x99000000.toInt()
+        doubtPaint.strokeWidth = 1.5f / s
+        doubtPaint.pathEffect = DashPathEffect(floatArrayOf(0.1f / s, 4f / s), 0f)
+        doubtRanges(box).forEach { hit ->
+            val y = hit.bounds.maxY + 2f / s
+            canvas.drawLine(hit.bounds.minX, y, hit.bounds.maxX, y, doubtPaint)
+        }
+    }
+
+    /** Where each doubtful word of [box] is laid out (page units), one entry per occurrence. */
+    private fun doubtRanges(box: TextBox): List<DoubtHit> {
+        if (box.doubts.isEmpty()) return emptyList()
+        val layout = layoutOf(box)
+        val text = layout.text.toString()
+        return box.doubts.keys.flatMap { word ->
+            Words.rangesOf(text, word).mapIndexed { occurrence, range ->
+                val line = layout.getLineForOffset(range.first)
+                val left = layout.getPrimaryHorizontal(range.first)
+                val right = if (layout.getLineForOffset(range.last + 1) == line) layout.getPrimaryHorizontal(range.last + 1) else layout.getLineRight(line)
+                DoubtHit(
+                    box.id, word, occurrence,
+                    Bounds(box.x + left, box.y + layout.getLineTop(line), box.x + right, box.y + layout.getLineBaseline(line).toFloat()),
+                )
+            }
+        }
+    }
+
+    private fun Bounds.contains(x: Float, y: Float, margin: Float) =
+        x >= minX - margin && x <= maxX + margin && y >= minY - margin && y <= maxY + margin
+
+    /** Muted, smaller than body text, on the left edge of the handwriting and just above it. */
+    private fun drawPreview(canvas: Canvas, preview: LivePreviewText) {
+        previewPaint.color = (textColor and 0x00FFFFFF) or 0x80000000.toInt()
+        canvas.drawText(preview.text, preview.bounds.minX, preview.bounds.minY - PREVIEW_GAP, previewPaint)
     }
 
     private fun drawSelection(canvas: Canvas, box: SelectionBox, s: Float, colors: CanvasColors) {
@@ -220,4 +288,12 @@ internal class DocumentView(context: Context) : View(context) {
 
     private fun displayColor(stroke: Stroke, colors: CanvasColors) =
         InkAdapter.displayColor(stroke.colorArgb, colors.darkPaper, colors.darkInk)
+
+    private companion object {
+        /** Extra touch area around an underlined word, in screen px. */
+        const val DOUBT_TOUCH_SLOP = 16f
+        const val PREVIEW_TEXT_SCALE = 0.75f
+        /** Page units between the preview's baseline and the top of the handwriting. */
+        const val PREVIEW_GAP = 8f
+    }
 }

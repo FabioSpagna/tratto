@@ -68,7 +68,16 @@ interface LocalAi {
 
     /** The corrected line, or null (AI off/not ready, too slow, or an answer that strays from the readings). */
     suspend fun refine(context: String, candidates: List<String>, personal: Collection<String>, language: String): String?
+
+    /**
+     * Rereads [page] (the text written so far) and picks, for each doubtful word, the option the writer meant.
+     * One answer per question, null where the AI gave no valid option; null overall when the AI is off or failed.
+     */
+    suspend fun review(page: String, questions: List<WordQuestion>, language: String): List<String?>?
 }
+
+/** A doubtful [word] seen in [snippet] (a few words around it); [options] = the word first, then its other readings. */
+data class WordQuestion(val word: String, val snippet: String, val options: List<String>)
 
 @Singleton
 internal class LlamaLocalAi @Inject constructor(@ApplicationContext private val context: Context) : LocalAi {
@@ -147,15 +156,28 @@ internal class LlamaLocalAi @Inject constructor(@ApplicationContext private val 
     override suspend fun refine(context: String, candidates: List<String>, personal: Collection<String>, language: String): String? {
         if (!_enabled.value || _state.value != LocalAiState.Ready || candidates.isEmpty()) return null
         val prompt = SentencePrompt.build(context, candidates.take(MAX_READINGS), personal, language)
+        val answer = complete(prompt, MAX_TOKENS)
+        return AnswerGuard.accept(answer, candidates, personal)
+            .also { Log.d(TAG, "refine answer='${answer?.trim()}' accepted='$it'") }
+    }
+
+    override suspend fun review(page: String, questions: List<WordQuestion>, language: String): List<String?>? {
+        if (!_enabled.value || _state.value != LocalAiState.Ready || questions.isEmpty()) return null
+        val asked = questions.take(MAX_QUESTIONS)
+        val answer = complete(ReviewPrompt.build(page, asked, language), REVIEW_TOKENS_PER_QUESTION * asked.size) ?: return null
+        return ReviewPrompt.parse(answer, asked)
+            .also { Log.d(TAG, "review answer='${answer.trim()}' picked=$it") }
+    }
+
+    private suspend fun complete(prompt: String, maxTokens: Int): String? {
         val answer = withTimeoutOrNull(TIMEOUT_MS) {
             serviceLock.withLock {
                 val service = connect() ?: return@withLock null
-                withContext(Dispatchers.IO) { runCatching { service.complete(prompt, MAX_TOKENS) }.getOrNull() }
+                withContext(Dispatchers.IO) { runCatching { service.complete(prompt, maxTokens) }.getOrNull() }
             }
         }
         scheduleRelease()
-        return AnswerGuard.accept(answer, candidates, personal)
-            .also { Log.d(TAG, "refine answer='${answer?.trim()}' accepted='$it'") }
+        return answer
     }
 
     /** Binds the isolated service and loads the model (kept loaded while the user writes). */
@@ -288,6 +310,8 @@ internal class LlamaLocalAi @Inject constructor(@ApplicationContext private val 
         const val THREADS = 4
         const val MAX_READINGS = 5
         const val MAX_TOKENS = 48
+        const val MAX_QUESTIONS = 8
+        const val REVIEW_TOKENS_PER_QUESTION = 8
         const val TIMEOUT_MS = 20_000L
         const val BIND_TIMEOUT_MS = 5_000L
         const val IDLE_RELEASE_MS = 120_000L

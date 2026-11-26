@@ -73,6 +73,10 @@ interface StrokeDao {
     @Query("UPDATE strokes SET deleted_at = NULL, updated_at = :hlc WHERE id IN (:ids)")
     suspend fun restore(ids: List<String>, hlc: Long)
 
+    /** Strokes by id, deleted ones included (handwriting brought back after a conversion). */
+    @Query("SELECT * FROM strokes WHERE id IN (:ids) ORDER BY z")
+    suspend fun strokesByIds(ids: List<String>): List<StrokeEntity>
+
     @Query("SELECT id FROM strokes WHERE id IN (:ids)")
     suspend fun existingIds(ids: List<String>): List<String>
 }

@@ -71,4 +71,7 @@
     <string name="format_heading1">Heading</string>
     <string name="format_heading2">Subheading</string>
     <string name="format_bullets">Bulleted list</string>
+    <!-- Menu under a doubtful (underlined) word -->
+    <string name="doubt_keep">OK</string>
+    <string name="doubt_handwriting">Back to ink</string>
 </resources>

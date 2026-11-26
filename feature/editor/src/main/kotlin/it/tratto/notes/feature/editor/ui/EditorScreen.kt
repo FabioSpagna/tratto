@@ -20,6 +20,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
@@ -54,6 +55,7 @@ fun EditorScreen(
     var openPanel by rememberSaveable { mutableStateOf<ToolbarPanel?>(null) }
     val anchors = remember { mutableStateMapOf<ToolbarPanel, Float>() }
     var editScreen by remember { mutableStateOf<TextBoxScreen?>(null) }
+    var doubtAnchor by remember { mutableStateOf(Offset.Zero) }
     val pageActions = remember(viewModel) {
         object : PageActions {
             override fun setBackground(background: PageBackground) = viewModel.setBackground(visiblePage, background)
@@ -119,8 +121,21 @@ fun EditorScreen(
             focusPage = focusPage,
             focusBounds = focusBounds,
             onTextBoxScreen = { editScreen = it },
-            onCameraMoved = viewModel::finishTextEditing,
+            onDoubtScreen = { doubtAnchor = it },
+            onCameraMoved = {
+                viewModel.dismissDoubt()
+                viewModel.finishTextEditing()
+            },
         )
+        state.doubt?.let { menu ->
+            DoubtMenuBar(
+                menu = menu,
+                anchor = doubtAnchor,
+                onChoose = viewModel::chooseAlternative,
+                onKeep = viewModel::keepDoubtWord,
+                onRestore = viewModel::restoreHandwriting,
+            )
+        }
         val editing = state.editingTextBox
         val screen = editScreen
         if (editing != null && screen != null) {

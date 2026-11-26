@@ -16,6 +16,8 @@ import it.tratto.notes.core.recognition.HandwritingRecognizer
 import it.tratto.notes.core.recognition.IndexScheduler
 import it.tratto.notes.core.recognition.ModelState
 import it.tratto.notes.core.recognition.TextCorrector
+import it.tratto.notes.core.model.StrokeId
+import it.tratto.notes.core.recognition.Reading
 import it.tratto.notes.core.model.TextBox
 import it.tratto.notes.core.model.TextBoxId
 import android.content.Intent
@@ -44,6 +46,10 @@ class MainDispatcherRule : TestWatcher() {
 class FakeContentRepository(pageCount: Int = 2) : NotebookContentRepository {
     val pages = MutableList(pageCount) { Page(PageId.new()) }
     val saved = mutableListOf<Pair<List<Stroke>, List<Stroke>>>()
+
+    /** Every stroke ever saved, deleted ones included (like the tombstones in the database). */
+    override suspend fun strokes(ids: List<StrokeId>): List<Stroke> =
+        saved.flatMap { it.second }.distinctBy { it.id }.filter { it.id in ids }
 
     override suspend fun load(id: NotebookId) = NotebookContent(pages.toList(), emptyMap())
     override fun saveStrokeEdit(pageId: PageId, removed: List<Stroke>, added: List<Stroke>) { saved += removed to added }
@@ -85,15 +91,32 @@ class FakeRecognizer(var result: String = "ciao") : HandwritingRecognizer {
     override suspend fun recognize(strokes: List<Stroke>, preContext: String) = result
 }
 
-/** Takes the first candidate and fixes one known typo, like the dictionary would; remembers learned words. */
-class FakeCorrector : TextCorrector {
+/**
+ * Takes the first candidate and fixes one known typo, like the dictionary would; [doubts] are reported for every
+ * reading. Remembers learned words and corrections.
+ */
+class FakeCorrector(var doubts: Map<String, List<String>> = emptyMap()) : TextCorrector {
     val learned = mutableListOf<String>()
+    val corrections = mutableListOf<Pair<String, String>>()
 
-    override suspend fun choose(candidates: List<String>, language: String, context: String) =
-        candidates.firstOrNull()?.replace("teoerma", "teorema")
+    override suspend fun read(candidates: List<String>, language: String, context: String, useAi: Boolean) =
+        candidates.firstOrNull()?.replace("teoerma", "teorema")?.let { Reading(it, doubts) }
 
     override suspend fun learn(words: Collection<String>, language: String) {
         learned += words
+    }
+
+    override suspend fun learnCorrection(wrong: String, right: String, language: String) {
+        corrections += wrong to right
+    }
+
+    /** What the fake AI picks for each doubtful word (none by default: AI off). */
+    var reviewPicks: Map<String, String> = emptyMap()
+    val reviewedPages = mutableListOf<String>()
+
+    override suspend fun review(page: String, text: String, doubts: Map<String, List<String>>, language: String): Map<String, String> {
+        reviewedPages += page
+        return reviewPicks.filterKeys { it in doubts }
     }
 }
 
@@ -119,8 +142,8 @@ class FakeExporter : NotebookExporter {
 
 const val INITIAL_PAGES = 2
 
-fun newViewModel(content: FakeContentRepository = FakeContentRepository(INITIAL_PAGES), pen: FakePenPreferences = FakePenPreferences(), recognizer: FakeRecognizer = FakeRecognizer(), settings: FakeSettings = FakeSettings()) =
-    EditorViewModel(UUID.randomUUID().toString(), content, FakeNotebookRepository(), pen, recognizer, FakeIndexer(), FakeCorrector(), settings, FakeExporter(), FakeTextMetrics())
+fun newViewModel(content: FakeContentRepository = FakeContentRepository(INITIAL_PAGES), pen: FakePenPreferences = FakePenPreferences(), recognizer: FakeRecognizer = FakeRecognizer(), settings: FakeSettings = FakeSettings(), corrector: FakeCorrector = FakeCorrector()) =
+    EditorViewModel(UUID.randomUUID().toString(), content, FakeNotebookRepository(), pen, recognizer, FakeIndexer(), corrector, settings, FakeExporter(), FakeTextMetrics())
 
 /** One laid-out line per text line, as tall as the body line height; width from a fixed character advance. */
 class FakeTextMetrics : it.tratto.notes.core.export.TextBoxMetrics {
