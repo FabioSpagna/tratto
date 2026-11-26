@@ -97,6 +97,9 @@ data class EditorUiState(
 /** Live reading of the line being written: [bounds] = the handwriting, page units. */
 data class LivePreview(val pageId: PageId, val bounds: Bounds, val text: String)
 
+/** The end of [box] from [textStart]: the text of the handwritten line [strokes] ([bounds]), converted last. */
+private data class ConvertedTail(val pageId: PageId, val box: TextBox, val textStart: Int, val strokes: List<Stroke>, val bounds: Bounds)
+
 /** A line drawn through typed [words] (box id → word), waiting for a second one. */
 private data class FirstStrike(val pageId: PageId, val stroke: Stroke, val words: Set<Pair<TextBoxId, PlacedWord>>)
 
@@ -142,6 +145,8 @@ class EditorViewModel @AssistedInject constructor(
     private val autoPending = LinkedHashMap<StrokeId, PageId>()
     private var autoJob: Job? = null
     private var previewJob: Job? = null
+    /** The line converted last by automatic conversion: writing that continues it is read again together. */
+    private var lastLine: ConvertedTail? = null
     /** A line just drawn through typed words: a second one over the same words deletes them. */
     private var firstStrike: FirstStrike? = null
     private val erasedBoxes = LinkedHashMap<TextBoxId, TextBox>()
@@ -359,10 +364,46 @@ class EditorViewModel @AssistedInject constructor(
         val strokes = if (keepDrawings) writingOnly(selected, pageStrokes) else selected
         Log.d(TAG, "convert: selected=${selected.size} kept as text=${strokes.size} usualLineHeight=${profile.usualHeight()}")
         if (strokes.isEmpty()) return false
+        if (keepDrawings && rereadLine(pageId, strokes)) return true
         val lines = recognizeLines(pageId, strokes)
         Log.d(TAG, "convert: ${lines.size} line(s): " + lines.joinToString { "'${it.text}' ${it.style} h=${(it.bounds.maxY - it.bounds.minY).toInt()}" })
         if (lines.isEmpty()) return false
         val box = placeText(pageId, strokes, lines)
+        lastLine = if (keepDrawings) lines.last().let { line ->
+            val lineStrokes = strokes.filter { SelectionGeometry.boundsOf(listOf(it)).let { b -> b.minY < line.bounds.maxY && b.maxY > line.bounds.minY } }
+            ConvertedTail(pageId, box, box.text.length - TextPlacement.markdownOf(line).length, lineStrokes, line.bounds)
+        } else null
+        reviewLater(box)
+        return true
+    }
+
+    /**
+     * Writing that continues the line converted last (after a pause in the middle of a word or sentence): the
+     * whole line is read again, old handwriting and new together, and its text replaced. So "c" + "or" + "rettore"
+     * becomes "correttore" instead of three fragments. Only while that text is untouched since.
+     */
+    private suspend fun rereadLine(pageId: PageId, strokes: List<Stroke>): Boolean {
+        val tail = lastLine?.takeIf { it.pageId == pageId && boxById(it.box.id) == it.box } ?: return false
+        val bounds = SelectionGeometry.boundsOf(strokes)
+        val lineHeight = tail.bounds.maxY - tail.bounds.minY
+        val overlap = minOf(bounds.maxY, tail.bounds.maxY) - maxOf(bounds.minY, tail.bounds.minY)
+        val sameLine = overlap >= minOf(lineHeight, bounds.maxY - bounds.minY) * SAME_LINE_SHARE && bounds.minX >= tail.bounds.minX
+        if (!sameLine || SelectionGeometry.groupIntoLines(strokes).size != 1) return false
+        val all = tail.strokes + strokes
+        val prefix = tail.box.text.substring(0, tail.textStart)
+        val line = recognizeLines(pageId, all, context = Markdown.plain(prefix).takeLast(PRE_CONTEXT_CHARS)).singleOrNull() ?: return false
+        val text = prefix + TextPlacement.markdownOf(line)
+        Log.d(TAG, "reread line: '${tail.box.text.substring(tail.textStart)}' + ${strokes.size} strokes -> '${TextPlacement.markdownOf(line)}'")
+        val box = tail.box.copy(
+            text = text,
+            width = maxOf(tail.box.width, bounds.maxX - tail.box.x),
+            doubts = tail.box.doubtsStillIn(prefix) + line.doubts,
+            sourceStrokeIds = if (tail.box.sourceStrokeIds.isEmpty()) emptyList() else tail.box.sourceStrokeIds + strokes.map { it.id },
+        )
+        val edit = Edit(pageId, strokes, emptyList(), textBoxesAdded = listOf(box), textBoxesRemoved = listOf(tail.box))
+        history.record(edit)
+        applyAndSave(edit)
+        lastLine = tail.copy(box = box, strokes = all, bounds = SelectionGeometry.boundsOf(all))
         reviewLater(box)
         return true
     }
@@ -396,9 +437,9 @@ class EditorViewModel @AssistedInject constructor(
     private fun pageText(pageId: PageId): String =
         _state.value.document.textBoxesOf(pageId).sortedBy { it.y }.joinToString("\n") { Markdown.plain(it.text) }
 
-    private suspend fun recognizeLines(pageId: PageId, strokes: List<Stroke>): List<ConvertedLine> {
+    private suspend fun recognizeLines(pageId: PageId, strokes: List<Stroke>, context: String? = null): List<ConvertedLine> {
         val groups = SelectionGeometry.groupIntoLines(strokes)
-        var context = textBefore(pageId, SelectionGeometry.boundsOf(groups.first()))
+        var context = context ?: textBefore(pageId, SelectionGeometry.boundsOf(groups.first()))
         return groups.mapNotNull { line ->
             val candidates = recognizer.candidates(line, preContext = context)
             val reading = corrector.read(candidates, recognizer.language, "${pageText(pageId)}\n$context".trim().takeLast(AI_CONTEXT_CHARS))
@@ -794,6 +835,8 @@ class EditorViewModel @AssistedInject constructor(
         const val AUTO_CONVERT_DELAY = 4_000L
         /** A stroke whose top is this far (in line heights) above the current line's bottom is on the same line. */
         const val SAME_LINE_OVERLAP = 0.3f
+        /** Share of the shorter height two pieces of writing must share vertically to be one line. */
+        const val SAME_LINE_SHARE = 0.5f
         const val MAX_SUGGESTIONS = 4
         const val DOUBLE_STRIKE_WINDOW = 4_000L
         /** Short wait after a stroke so a quick "i" dot or accent does not trigger a reading of its own. */
