@@ -67,9 +67,10 @@ internal fun EditorCanvas(
                 currentOnTextBoxScreen(screen)
                 viewModel.onTextBoxTapped(id)
             }
-            override fun onDoubtTapped(id: TextBoxId, word: String, occurrence: Int, screenX: Float, screenY: Float) {
+            override fun onWordTapped(id: TextBoxId, word: String, occurrence: Int, screenX: Float, screenY: Float, screen: TextBoxScreen) {
+                currentOnTextBoxScreen(screen)
                 currentOnDoubtScreen(Offset(screenX, screenY))
-                viewModel.onDoubtTapped(id, word, occurrence)
+                viewModel.onWordTapped(id, word, occurrence)
             }
             override fun onEraseTextBox(id: TextBoxId) = viewModel.eraseTextBox(id)
             override fun onEmptyTap() = viewModel.onEmptyTap()

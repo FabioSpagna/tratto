@@ -133,6 +133,7 @@ fun EditorScreen(
                 anchor = doubtAnchor,
                 onChoose = viewModel::chooseAlternative,
                 onKeep = viewModel::keepDoubtWord,
+                onEdit = viewModel::editWord,
                 onRestore = viewModel::restoreHandwriting,
             )
         }
@@ -148,6 +149,7 @@ fun EditorScreen(
                     onTextChange = viewModel::onTextDraftChange,
                     onDone = viewModel::finishTextEditing,
                     onDelete = viewModel::deleteTextBox,
+                    selection = state.textSelection,
                 )
             }
         }

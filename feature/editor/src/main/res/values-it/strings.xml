@@ -73,5 +73,6 @@
     <string name="format_bullets">Elenco puntato</string>
     <!-- Menu under a doubtful (underlined) word -->
     <string name="doubt_keep">Va bene</string>
+    <string name="doubt_edit">Modifica</string>
     <string name="doubt_handwriting">Torna a mano</string>
 </resources>

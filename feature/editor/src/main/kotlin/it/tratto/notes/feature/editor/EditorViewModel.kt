@@ -41,6 +41,7 @@ import it.tratto.notes.feature.editor.tools.ToolState
 import it.tratto.notes.feature.editor.tools.restoredFrom
 import it.tratto.notes.feature.editor.tools.toPenSetup
 import it.tratto.notes.core.export.NotebookExporter
+import it.tratto.notes.core.export.PlacedWord
 import it.tratto.notes.core.export.TextBoxMetrics
 import it.tratto.notes.core.model.Markdown
 import it.tratto.notes.feature.editor.text.ConvertedLine
@@ -78,6 +79,8 @@ data class EditorUiState(
     val editingTextBox: TextBox? = null,
     /** Live text of the box being edited in place. */
     val textDraft: String = "",
+    /** Characters of [textDraft] selected when editing starts (a word picked from its menu), null = cursor at the end. */
+    val textSelection: IntRange? = null,
     val message: EditorMessage? = null,
     val autoConvert: Boolean = false,
     val strikeToErase: Boolean = true,
@@ -94,8 +97,19 @@ data class EditorUiState(
 /** Live reading of the line being written: [bounds] = the handwriting, page units. */
 data class LivePreview(val pageId: PageId, val bounds: Bounds, val text: String)
 
+/** A line drawn through typed [words] (box id → word), waiting for a second one. */
+private data class FirstStrike(val pageId: PageId, val stroke: Stroke, val words: Set<Pair<TextBoxId, PlacedWord>>)
+
 /** Menu for a doubtful word: [occurrence] counts [word] in the box text; [canRestore] = its handwriting is kept. */
-data class DoubtMenu(val boxId: TextBoxId, val word: String, val occurrence: Int, val alternatives: List<String>, val canRestore: Boolean)
+data class DoubtMenu(
+    val boxId: TextBoxId,
+    val word: String,
+    val occurrence: Int,
+    val alternatives: List<String>,
+    val canRestore: Boolean,
+    /** Underlined: "OK" removes the underline. */
+    val doubtful: Boolean = true,
+)
 
 enum class ExportKind { PAGE_PDF, NOTEBOOK_PDF, TEXT }
 
@@ -128,6 +142,8 @@ class EditorViewModel @AssistedInject constructor(
     private val autoPending = LinkedHashMap<StrokeId, PageId>()
     private var autoJob: Job? = null
     private var previewJob: Job? = null
+    /** A line just drawn through typed words: a second one over the same words deletes them. */
+    private var firstStrike: FirstStrike? = null
     private val erasedBoxes = LinkedHashMap<TextBoxId, TextBox>()
     private val profile = HandwritingProfile()
     /** One conversion at a time: each one may extend the paragraph the previous one created. */
@@ -175,31 +191,68 @@ class EditorViewModel @AssistedInject constructor(
     }
 
     fun addStroke(stroke: Stroke) {
-        if (strikeThrough(stroke)) return
+        if (strikeThrough(stroke) || doubleStrike(stroke)) return
         val placed = stroke.copy(z = _state.value.document.nextZ(stroke.pageId))
         val edit = Edit(stroke.pageId, removed = emptyList(), added = listOf(placed))
         history.record(edit)
         applyAndSave(edit)
         appendPageIfLast(stroke.pageId)
-        if (_state.value.autoConvert && stroke.tool != ToolType.HIGHLIGHTER) scheduleAutoConvert(placed)
+        // A line through typed words waits for its twin: it must not be converted into an "I" meanwhile.
+        val awaitingSecondLine = firstStrike?.stroke?.id == stroke.id
+        if (_state.value.autoConvert && stroke.tool != ToolType.HIGHLIGHTER && !awaitingSecondLine) scheduleAutoConvert(placed)
     }
 
     /**
-     * A straight line through words deletes them (handwriting and typed text) instead of being drawn; underlines
-     * and other strokes are kept. One undoable edit. Returns true when the stroke was a strike-through.
+     * A straight line through handwritten words deletes them instead of being drawn; underlines and other strokes
+     * are kept. One undoable edit. Returns true when the stroke was a strike-through.
      */
     private fun strikeThrough(stroke: Stroke): Boolean {
         if (!_state.value.strikeToErase || stroke.tool == ToolType.HIGHLIGHTER) return false
         val line = SelectionGeometry.strikeLine(stroke.points) ?: return false
-        val doc = _state.value.document
-        val struckStrokes = doc.strokesOf(stroke.pageId).filter { SelectionGeometry.strikes(line, it.points.bounds()) }
-        val struckBoxes = doc.textBoxesOf(stroke.pageId).filter { SelectionGeometry.strikes(line, boxBounds(it)) }
-        if (struckStrokes.isEmpty() && struckBoxes.isEmpty()) return false
-        val edit = Edit(stroke.pageId, struckStrokes, emptyList(), textBoxesRemoved = struckBoxes)
+        val struckStrokes = _state.value.document.strokesOf(stroke.pageId).filter { SelectionGeometry.strikes(line, it.points.bounds()) }
+        if (struckStrokes.isEmpty()) return false
+        val edit = Edit(stroke.pageId, struckStrokes, emptyList())
         history.record(edit)
         applyAndSave(edit)
         return true
     }
+
+    /**
+     * Two lines through typed words ("=") delete those words. The first line is kept as ink (it may be meant as
+     * one); a second one over the same words within [DOUBLE_STRIKE_WINDOW] deletes the words and the first line,
+     * in one undoable edit. A single line never deletes typed text, so a slip cannot lose it.
+     */
+    private fun doubleStrike(stroke: Stroke): Boolean {
+        if (!_state.value.strikeToErase || stroke.tool == ToolType.HIGHLIGHTER) return false
+        val line = SelectionGeometry.strikeLine(stroke.points) ?: return false.also { firstStrike = null }
+        val struck = _state.value.document.textBoxesOf(stroke.pageId).associateWith { box ->
+            metrics.words(box).filter { SelectionGeometry.strikes(line, it.bounds) }
+        }.filterValues { it.isNotEmpty() }
+        val first = firstStrike
+        firstStrike = null
+        if (struck.isEmpty()) return false
+        val both = first?.takeIf { it.pageId == stroke.pageId && stroke.createdAtMillis - it.stroke.createdAtMillis <= DOUBLE_STRIKE_WINDOW }
+            ?.words?.intersect(struck.keyed()).orEmpty()
+        Log.d(TAG, "strike over typed words ${struck.values.flatten().map { it.word }}, second line: ${both.isNotEmpty()}")
+        if (both.isEmpty()) {
+            firstStrike = FirstStrike(stroke.pageId, stroke, struck.keyed())
+            return false
+        }
+        // Only the words both lines went through.
+        val doomed = struck.mapValues { (box, words) -> words.filter { (box.id to it) in both } }.filterValues { it.isNotEmpty() }
+        val (removed, added) = doomed.map { (box, words) ->
+            val text = Words.remove(box.text, words.map { it.word to it.occurrence })
+            box to box.copy(text = text, doubts = box.doubtsStillIn(text)).takeIf { text.isNotBlank() }
+        }.let { pairs -> pairs.map { it.first } to pairs.mapNotNull { it.second } }
+        val firstLine = _state.value.document.strokesOf(stroke.pageId).filter { it.id == first!!.stroke.id }
+        val edit = Edit(stroke.pageId, firstLine, emptyList(), textBoxesAdded = added, textBoxesRemoved = removed)
+        history.record(edit)
+        applyAndSave(edit)
+        return true
+    }
+
+    private fun Map<TextBox, List<PlacedWord>>.keyed(): Set<Pair<TextBoxId, PlacedWord>> =
+        flatMapTo(HashSet()) { (box, words) -> words.map { box.id to it } }
 
     /** Selects the handwritten line under a long-pressed point (typed text is edited with a simple tap). */
     fun onLongPress(pageId: PageId, x: Float, y: Float) {
@@ -269,7 +322,17 @@ class EditorViewModel @AssistedInject constructor(
         if (SelectionGeometry.isMark(b, SelectionGeometry.typicalHeight(pending))) return false
         val line = SelectionGeometry.groupIntoLines(pending).lastOrNull() ?: return false
         val current = SelectionGeometry.boundsOf(line)
-        return (b.minY + b.maxY) / 2 > current.maxY || b.maxY < current.minY
+        // Clearly on the next line (a descender or a slightly lower word is still the same line), or above it.
+        val lineHeight = SelectionGeometry.typicalHeight(line)
+        return b.minY > current.maxY - lineHeight * SAME_LINE_OVERLAP || b.maxY < current.minY
+    }
+
+    /** Flat strokes alone (dashes, lines, underlines) stay ink: converting them only produces stray "I"s and "-"s. */
+    private fun looksLikeWriting(pageId: PageId, ids: Set<StrokeId>): Boolean {
+        val strokes = _state.value.document.strokesOf(pageId).filter { it.id in ids }
+        if (strokes.isEmpty()) return false
+        val bounds = SelectionGeometry.boundsOf(strokes)
+        return bounds.maxY - bounds.minY >= maxOf(profile.usualHeight() * MIN_WRITING_HEIGHT, MIN_WRITING_UNITS)
     }
 
     /** Converts what is pending in its own job, so a new stroke never cancels a conversion halfway. */
@@ -279,7 +342,7 @@ class EditorViewModel @AssistedInject constructor(
         _state.update { it.copy(livePreview = null) }
         val batch = autoPending.entries.groupBy({ it.value }, { it.key })
         autoPending.clear()
-        batch.forEach { (pageId, ids) ->
+        batch.filter { (pageId, ids) -> looksLikeWriting(pageId, ids.toSet()) }.forEach { (pageId, ids) ->
             viewModelScope.launch { conversion.withLock { convertStrokes(pageId, ids.toSet(), keepDrawings = true) } }
         }
     }
@@ -541,7 +604,7 @@ class EditorViewModel @AssistedInject constructor(
 
     fun onTextBoxTapped(id: TextBoxId) {
         val box = boxById(id) ?: return
-        _state.update { it.copy(editingTextBox = box, textDraft = box.text, doubt = null) }
+        _state.update { it.copy(editingTextBox = box, textDraft = box.text, textSelection = null, doubt = null) }
     }
 
     fun onTextDraftChange(text: String) = _state.update { it.copy(textDraft = text) }
@@ -582,12 +645,31 @@ class EditorViewModel @AssistedInject constructor(
 
     // --- Doubtful words (inline correction) ---
 
-    /** A finger tap on an underlined word: offer its other readings. [occurrence] counts that word in the box. */
-    fun onDoubtTapped(id: TextBoxId, word: String, occurrence: Int) {
+    /**
+     * A tap on a word (or a circle around it): its menu, with the readings kept at conversion first and then the
+     * dictionary's suggestions, which arrive a moment later. [occurrence] counts that word in the box.
+     */
+    fun onWordTapped(id: TextBoxId, word: String, occurrence: Int) {
         finishTextEditing()
         val box = boxById(id) ?: return
-        val alternatives = box.doubts[word] ?: return
-        _state.update { it.copy(doubt = DoubtMenu(id, word, occurrence, alternatives, box.sourceStrokeIds.isNotEmpty())) }
+        val stored = box.doubts[word]
+        val menu = DoubtMenu(id, word, occurrence, stored.orEmpty(), box.sourceStrokeIds.isNotEmpty(), doubtful = stored != null)
+        _state.update { it.copy(doubt = menu) }
+        viewModelScope.launch {
+            val suggestions = corrector.suggest(word, recognizer.language)
+            _state.update { state ->
+                val open = state.doubt?.takeIf { it == menu } ?: return@update state
+                state.copy(doubt = open.copy(alternatives = (open.alternatives + suggestions).distinct().filter { it != word }.take(MAX_SUGGESTIONS)))
+            }
+        }
+    }
+
+    /** "Edit" in a word's menu: the text opens in place with that word selected. */
+    fun editWord() {
+        val menu = _state.value.doubt ?: return
+        val box = boxById(menu.boxId) ?: return dismissDoubt()
+        val range = Words.rangesOf(box.text, menu.word).getOrNull(menu.occurrence)
+        _state.update { it.copy(doubt = null, editingTextBox = box, textDraft = box.text, textSelection = range) }
     }
 
     fun dismissDoubt() = _state.update { it.copy(doubt = null) }
@@ -706,7 +788,15 @@ class EditorViewModel @AssistedInject constructor(
     private companion object {
         const val INITIAL_INDEX_DELAY = 10_000L
         const val MIN_TEXT_WIDTH = 240f
-        const val AUTO_CONVERT_DELAY = 2_500L
+        /** Pause before a line is converted: long enough to think mid-sentence (the live reading shows at once). */
+        const val AUTO_CONVERT_DELAY = 4_000L
+        /** A stroke whose top is this far (in line heights) above the current line's bottom is on the same line. */
+        const val SAME_LINE_OVERLAP = 0.3f
+        const val MIN_WRITING_HEIGHT = 0.4f
+        /** Page units: even tiny handwriting is taller than a dash. */
+        const val MIN_WRITING_UNITS = 12f
+        const val MAX_SUGGESTIONS = 4
+        const val DOUBLE_STRIKE_WINDOW = 4_000L
         /** Short wait after a stroke so a quick "i" dot or accent does not trigger a reading of its own. */
         const val PREVIEW_DELAY = 150L
         const val PRE_CONTEXT_CHARS = 40

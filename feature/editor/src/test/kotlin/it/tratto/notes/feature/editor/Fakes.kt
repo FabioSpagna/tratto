@@ -110,6 +110,10 @@ class FakeCorrector(var doubts: Map<String, List<String>> = emptyMap()) : TextCo
         corrections += wrong to right
     }
 
+    var suggestions: List<String> = emptyList()
+
+    override suspend fun suggest(word: String, language: String) = suggestions
+
     /** What the fake AI picks for each doubtful word (none by default: AI off). */
     var reviewPicks: Map<String, String> = emptyMap()
     val reviewedPages = mutableListOf<String>()
@@ -151,4 +155,19 @@ class FakeTextMetrics : it.tratto.notes.core.export.TextBoxMetrics {
 
     override fun textWidth(box: it.tratto.notes.core.model.TextBox): Float =
         (box.text.lines().maxOf { it.length } * box.fontSize * 0.55f).coerceAtMost(box.width)
+
+    /** Monospaced, no wrapping: each character 0.55 em wide, each line 1.15 em tall. */
+    override fun words(box: it.tratto.notes.core.model.TextBox): List<it.tratto.notes.core.export.PlacedWord> {
+        val seen = HashMap<String, Int>()
+        return box.text.lines().flatMapIndexed { line, text ->
+            it.tratto.notes.core.model.Words.PATTERN.findAll(text).map { m ->
+                val advance = box.fontSize * 0.55f
+                val top = box.y + line * box.fontSize * 1.15f
+                it.tratto.notes.core.export.PlacedWord(
+                    m.value, seen.merge(m.value, 1, Int::plus)!! - 1,
+                    it.tratto.notes.core.model.Bounds(box.x + m.range.first * advance, top, box.x + (m.range.last + 1) * advance, top + box.fontSize),
+                )
+            }.toList()
+        }
+    }
 }

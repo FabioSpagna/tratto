@@ -33,7 +33,7 @@ class DoubtCorrectionTest {
     @Test
     fun choosingAnAlternative_replacesTheWord_learnsIt_andIsUndoable() {
         val box = convertedBox()
-        vm.onDoubtTapped(box.id, "cosa", 0)
+        vm.onWordTapped(box.id, "cosa", 0)
         assertEquals(listOf("casa", "cassa"), vm.state.value.doubt?.alternatives)
 
         vm.chooseAlternative("casa")
@@ -50,7 +50,7 @@ class DoubtCorrectionTest {
     @Test
     fun keep_removesTheUnderline_andLearnsTheWord() {
         val box = convertedBox()
-        vm.onDoubtTapped(box.id, "cosa", 0)
+        vm.onWordTapped(box.id, "cosa", 0)
         vm.keepDoubtWord()
         val kept = vm.state.value.document.textBoxesOf(page).single()
         assertEquals("la cosa nuova", kept.text)
@@ -62,7 +62,7 @@ class DoubtCorrectionTest {
     fun backToInk_replacesTheTextWithTheHandwriting_andUndoBringsTheTextBack() {
         val box = convertedBox()
         val original = box.sourceStrokeIds.single()
-        vm.onDoubtTapped(box.id, "cosa", 0)
+        vm.onWordTapped(box.id, "cosa", 0)
         vm.restoreHandwriting()
         assertTrue(vm.state.value.document.textBoxesOf(page).isEmpty())
         assertEquals(listOf(original), vm.state.value.document.strokesOf(page).map { it.id })
@@ -86,12 +86,12 @@ class DoubtCorrectionTest {
     fun autoConvert_showsTheLiveReadingRightAfterAStroke_andClearsItOnConversion() {
         val auto = newViewModel(content = content, recognizer = FakeRecognizer(result = "riunione"), settings = FakeSettings(auto = true))
         val page = auto.state.value.document.pages.first().id
-        auto.addStroke(line(page, 10f, 60f, 50f))
+        auto.addStroke(written(page, 10f, 60f, 50f))
         mainDispatcher.dispatcher.scheduler.advanceTimeBy(200)
         mainDispatcher.dispatcher.scheduler.runCurrent()
         assertEquals("riunione", auto.state.value.livePreview?.text)
 
-        mainDispatcher.dispatcher.scheduler.advanceTimeBy(3_000)
+        mainDispatcher.dispatcher.scheduler.advanceTimeBy(5_000)
         mainDispatcher.dispatcher.scheduler.runCurrent()
         assertNull(auto.state.value.livePreview)
     }
@@ -114,9 +114,37 @@ class DoubtCorrectionTest {
     }
 
     @Test
+    fun twoLinesThroughATypedWord_deleteIt_oneLineDoesNot() {
+        convertedBox() // "la cosa nuova" at (10, 50), 13.2 units per character
+        vm.addStroke(line(page, 45f, 107f, 62f))
+        assertEquals("la cosa nuova", vm.state.value.document.textBoxesOf(page).single().text)
+        assertEquals(1, vm.state.value.document.strokesOf(page).size) // the first line is ink for now
+
+        vm.addStroke(line(page, 45f, 107f, 64f))
+        assertEquals("la nuova", vm.state.value.document.textBoxesOf(page).single().text)
+        assertTrue(vm.state.value.document.strokesOf(page).isEmpty())
+
+        vm.undo()
+        assertEquals("la cosa nuova", vm.state.value.document.textBoxesOf(page).single().text)
+    }
+
+    @Test
+    fun anyWord_offersSuggestions_andEditSelectsIt() {
+        corrector.suggestions = listOf("nuove", "nuovo")
+        val box = convertedBox()
+        vm.onWordTapped(box.id, "nuova", 0)
+        assertEquals(listOf("nuove", "nuovo"), vm.state.value.doubt?.alternatives)
+        assertEquals(false, vm.state.value.doubt?.doubtful)
+
+        vm.editWord()
+        assertEquals(8..12, vm.state.value.textSelection)
+        assertEquals(box.id, vm.state.value.editingTextBox?.id)
+    }
+
+    @Test
     fun tapOnEmptyPaper_closesTheMenu() {
         val box = convertedBox()
-        vm.onDoubtTapped(box.id, "cosa", 0)
+        vm.onWordTapped(box.id, "cosa", 0)
         vm.onEmptyTap()
         assertNull(vm.state.value.doubt)
     }

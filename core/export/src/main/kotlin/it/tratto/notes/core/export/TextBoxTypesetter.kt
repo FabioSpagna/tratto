@@ -10,7 +10,9 @@ import android.text.style.MetricAffectingSpan
 import android.text.style.RelativeSizeSpan
 import it.tratto.notes.core.model.Markdown
 import it.tratto.notes.core.model.MdStyle
+import it.tratto.notes.core.model.Bounds
 import it.tratto.notes.core.model.TextBox
+import it.tratto.notes.core.model.Words
 
 /** Laid-out size of a text box in page units (how much of the page its text covers). */
 interface TextBoxMetrics {
@@ -18,7 +20,13 @@ interface TextBoxMetrics {
 
     /** Width of the longest laid-out line (≤ the box width). */
     fun textWidth(box: TextBox): Float
+
+    /** Every word of the box where it is laid out (page units), in reading order. */
+    fun words(box: TextBox): List<PlacedWord>
 }
+
+/** A word of a text box: [occurrence] counts the same word before it in the box; [bounds] in page units. */
+data class PlacedWord(val word: String, val occurrence: Int, val bounds: Bounds)
 
 /**
  * Lays out a text box's markdown as it appears on the page and in the PDF (markers hidden, headings larger,
@@ -49,6 +57,26 @@ class TextBoxTypesetter(typeface: Typeface?) : TextBoxMetrics {
     override fun height(box: TextBox): Float = layout(box, 0).height.toFloat()
 
     override fun textWidth(box: TextBox): Float = layout(box, 0).let { l -> (0 until l.lineCount).maxOfOrNull { l.getLineWidth(it) } ?: 0f }
+
+    override fun words(box: TextBox): List<PlacedWord> = wordsIn(layout(box, 0), box)
+
+    /** Words of an already laid-out [box] (the editor keeps its layouts cached). */
+    fun wordsIn(layout: StaticLayout, box: TextBox): List<PlacedWord> {
+        val text = layout.text.toString()
+        val seen = HashMap<String, Int>()
+        return Words.PATTERN.findAll(text).toList().map { match ->
+            val range = match.range
+            val line = layout.getLineForOffset(range.first)
+            val left = layout.getPrimaryHorizontal(range.first)
+            val end = range.last + 1
+            val right = if (layout.getLineForOffset(end) == line && end < text.length) layout.getPrimaryHorizontal(end) else layout.getLineRight(line)
+            val occurrence = seen.merge(match.value, 1, Int::plus)!! - 1
+            PlacedWord(
+                match.value, occurrence,
+                Bounds(box.x + left, box.y + layout.getLineTop(line), box.x + right, box.y + layout.getLineBaseline(line).toFloat()),
+            )
+        }
+    }
 
     private fun styleSpan(style: MdStyle): MetricAffectingSpan? = when (style) {
         MdStyle.BOLD -> WeightSpan(BOLD_WEIGHT, italic = false)

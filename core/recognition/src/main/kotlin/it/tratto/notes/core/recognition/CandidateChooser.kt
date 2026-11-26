@@ -141,7 +141,8 @@ object CandidateChooser {
         return personal.firstOrNull { it.length >= MIN_FUZZY_LENGTH && it.first() == lower.first() && editDistance(it, lower) == 1 }
     }
 
-    private fun matchCase(replacement: String, original: String): String = when {
+    /** [replacement] written with [original]'s capitalization. */
+    fun matchCase(replacement: String, original: String): String = when {
         original.length > 1 && original.all { !it.isLetter() || it.isUpperCase() } -> replacement.uppercase()
         original.first().isUpperCase() -> replacement.replaceFirstChar { it.uppercaseChar() }
         else -> replacement

@@ -100,11 +100,13 @@ internal fun InlineTextEditor(
     onTextChange: (String) -> Unit,
     onDone: () -> Unit,
     onDelete: () -> Unit,
+    selection: IntRange? = null,
 ) {
     val colors = TrattoTheme.colors
     val density = LocalDensity.current
     val focus = remember { FocusRequester() }
-    var value by remember { mutableStateOf(TextFieldValue(text, TextRange(text.length))) }
+    val initial = selection?.let { TextRange(it.first, it.last + 1) } ?: TextRange(text.length)
+    var value by remember { mutableStateOf(TextFieldValue(text, initial)) }
     var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
     LaunchedEffect(box.id) { focus.requestFocus() }
 

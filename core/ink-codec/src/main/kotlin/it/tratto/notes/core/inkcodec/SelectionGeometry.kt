@@ -124,6 +124,28 @@ object SelectionGeometry {
         return inMiddle && covered >= MIN_COVERAGE
     }
 
+    /**
+     * A circle gesture: a stroke that ends near where it started after going around (path much longer than the
+     * gap), big enough to hold a word. Returns it as a polygon (x0, y0, x1, y1, ...) or null.
+     */
+    fun loop(points: it.tratto.notes.core.model.StrokePoints): FloatArray? {
+        if (points.size < MIN_LOOP_POINTS) return null
+        val b = points.bounds()
+        val (w, h) = (b.maxX - b.minX) to (b.maxY - b.minY)
+        if (w < MIN_LOOP_SIZE || h < MIN_LOOP_SIZE) return null
+        val gap = kotlin.math.hypot(points.xs.last() - points.xs.first(), points.ys.last() - points.ys.first())
+        var path = 0f
+        for (i in 1 until points.size) path += kotlin.math.hypot(points.xs[i] - points.xs[i - 1], points.ys[i] - points.ys[i - 1])
+        if (gap > maxOf(w, h) * MAX_LOOP_GAP || path < 2 * (w + h) * MIN_LOOP_PATH) return null
+        return FloatArray(points.size * 2) { i -> if (i % 2 == 0) points.xs[i / 2] else points.ys[i / 2] }
+    }
+
+    private const val MIN_LOOP_POINTS = 8
+    private const val MIN_LOOP_SIZE = 12f
+    private const val MAX_LOOP_GAP = 0.35f
+    /** Share of its bounding box's perimeter the path covers: ~0.8 around an ellipse, ~0.4 for a "C". */
+    private const val MIN_LOOP_PATH = 0.65f
+
     private const val MIN_STRIKE_LENGTH = 40f
     private const val MIN_STRAIGHTNESS = 0.92f
     private const val MAX_SLOPE = 0.2f

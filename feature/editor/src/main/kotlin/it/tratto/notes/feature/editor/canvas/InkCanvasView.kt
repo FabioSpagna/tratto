@@ -2,7 +2,11 @@ package it.tratto.notes.feature.editor.canvas
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.animation.ValueAnimator
 import android.graphics.Matrix
+import android.view.animation.DecelerateInterpolator
+import androidx.core.animation.doOnEnd
+import kotlin.math.abs
 import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -19,6 +23,7 @@ import it.tratto.notes.core.model.Bounds
 import it.tratto.notes.core.model.PageId
 import it.tratto.notes.core.model.Stroke
 import it.tratto.notes.core.model.StrokeId
+import it.tratto.notes.core.inkcodec.SelectionGeometry
 import it.tratto.notes.core.model.TextBoxId
 import it.tratto.notes.core.model.ToolType
 import it.tratto.notes.feature.editor.document.Camera
@@ -44,8 +49,11 @@ interface CanvasListener {
     /** A finger tap on a text box. */
     fun onTextBoxTapped(id: TextBoxId, screen: TextBoxScreen)
 
-    /** A tap on an underlined (doubtful) word; [screenX], [screenY] = just below the word, in view px. */
-    fun onDoubtTapped(id: TextBoxId, word: String, occurrence: Int, screenX: Float, screenY: Float)
+    /**
+     * A tap on a word of a text box, or a circle drawn around it: [screenX], [screenY] = just below the word,
+     * [screen] = where its box is (both in view px), to open the word's menu or edit the text in place.
+     */
+    fun onWordTapped(id: TextBoxId, word: String, occurrence: Int, screenX: Float, screenY: Float, screen: TextBoxScreen)
 
     /** The eraser touched a text box. */
     fun onEraseTextBox(id: TextBoxId)
@@ -67,7 +75,7 @@ data class PenSettings(val type: ToolType, val colorArgb: Int, val size: Float, 
 
 /**
  * Writing surface. Only stylus pointers write or erase (palm rejection: fingers and palms never leave marks);
- * fingers pan, scroll and pinch-zoom. The wet stroke is drawn by [InProgressStrokesView] on the front buffer for
+ * fingers pan inside the page, pinch-zoom and turn pages (one page at a time, like paper). The wet stroke is drawn by [InProgressStrokesView] on the front buffer for
  * low latency; finished strokes are handed to [DocumentView].
  */
 // InlinedApi: FLAG_CANCELED (API 33) and KEYCODE_STYLUS_BUTTON_TAIL (API 34) are plain int constants;
@@ -77,6 +85,11 @@ class InkCanvasView(context: Context, private val listener: CanvasListener) :
     FrameLayout(context), InProgressStrokesFinishedListener {
 
     private val documentView = DocumentView(context)
+    /** The leaf being turned: a second view of one page, rotated on the spine by the hardware renderer. */
+    private val leafView = DocumentView(context).apply { visibility = GONE }
+    private var currentPage = 0
+    private var turn: PageTurn? = null
+    private var turnAnimator: ValueAnimator? = null
     private val inProgress = InProgressStrokesView(context)
     private val predictor = MotionEventPredictor.newInstance(this)
     private val screenToWorld = Matrix()
@@ -102,6 +115,8 @@ class InkCanvasView(context: Context, private val listener: CanvasListener) :
     private var penDownY = 0f
     private var penDownTime = 0L
     private var penOverText = false
+    /** When the pen last left the screen after writing: taps right after are "i" dots and accents, not selections. */
+    private var lastPenUpTime = 0L
 
     // Finger tap detection (a tap opens text boxes or clears the selection)
     private var tapDownX = 0f
@@ -120,7 +135,10 @@ class InkCanvasView(context: Context, private val listener: CanvasListener) :
     init {
         val match = ViewGroup.LayoutParams.MATCH_PARENT
         addView(documentView, LayoutParams(match, match))
+        addView(leafView, LayoutParams(match, match))
         addView(inProgress, LayoutParams(match, match))
+        documentView.onlyPage = currentPage
+        leafView.cameraDistance = LEAF_CAMERA_DISTANCE * resources.displayMetrics.density
         inProgress.addFinishedStrokesListener(this)
         // Focusable so that stylus key events (pen double tap) reach the canvas.
         isFocusable = true
@@ -147,7 +165,11 @@ class InkCanvasView(context: Context, private val listener: CanvasListener) :
 
     var camera: Camera
         get() = documentView.camera
-        set(value) = applyCamera(value)
+        set(value) {
+            val pages = documentView.documentLayout()
+            if (height > 0 && pages.width > 0f) showPage(pages.pageIndexAt(value.top + height / 2f / value.scale(width, pages.width)))
+            applyCamera(value)
+        }
 
     fun render(
         newDocument: EditorDocument,
@@ -165,9 +187,12 @@ class InkCanvasView(context: Context, private val listener: CanvasListener) :
         if (newDocument !== document) {
             document = newDocument
             documentView.setDocument(newDocument, newColors)
+            leafView.setDocument(newDocument, newColors)
+            showPage(currentPage.coerceIn(0, (newDocument.pages.size - 1).coerceAtLeast(0)))
             applyCamera(documentView.camera) // the document may have grown: re-clamp
         } else {
             documentView.setDocument(newDocument, newColors)
+            leafView.setDocument(newDocument, newColors)
         }
     }
 
@@ -178,6 +203,7 @@ class InkCanvasView(context: Context, private val listener: CanvasListener) :
         val layout = documentView.documentLayout()
         documentView.highlight = SelectionBox(page.id, Bounds(bounds[0], bounds[1], bounds[2], bounds[3]))
         val visibleHeight = if (height > 0) height / documentView.scale() else 0f
+        showPage(pageIndex)
         applyCamera(documentView.camera.copy(top = layout.pageTop(pageIndex) + bounds[1] - visibleHeight / 3))
     }
 
@@ -193,6 +219,8 @@ class InkCanvasView(context: Context, private val listener: CanvasListener) :
     @SuppressLint("ClickableViewAccessibility") // writing surface; accessibility actions live in the toolbar
     override fun onTouchEvent(event: MotionEvent): Boolean {
         predictor.record(event)
+        // Text editing or a menu may have taken the focus: the pen double tap (a key event) must reach the canvas.
+        if (event.actionMasked == MotionEvent.ACTION_DOWN && !hasFocus()) requestFocus()
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> onPointerDown(event)
             MotionEvent.ACTION_MOVE -> onMove(event)
@@ -208,6 +236,9 @@ class InkCanvasView(context: Context, private val listener: CanvasListener) :
     private fun onPointerDown(event: MotionEvent) {
         val index = event.actionIndex
         if (event.isStylus(index) && stylusPointerId == NO_POINTER) {
+            turnAnimator?.end() // a page still falling lands at once: the pen writes on the page in view
+            if (fingerGesture == FingerGesture.TURN) cancelTurn()
+            fingerGesture = FingerGesture.PAN
             lastFingerCount = 0 // the pen takes over any finger navigation
             tapCandidate = false
             removeCallbacks(longPress)
@@ -220,11 +251,12 @@ class InkCanvasView(context: Context, private val listener: CanvasListener) :
                     penDownX = event.getX(index)
                     penDownY = event.getY(index)
                     penDownTime = event.eventTime
-                    penOverText = isOverText(penDownX, penDownY)
+                    penOverText = event.eventTime - lastPenUpTime > WRITING_PAUSE_MS && isOnWord(penDownX, penDownY)
                     startStroke(event)
                 }
             }
         } else if (stylusPointerId == NO_POINTER) {
+            if (event.actionMasked == MotionEvent.ACTION_DOWN) fingerGesture = FingerGesture.UNDECIDED
             tapCandidate = event.actionMasked == MotionEvent.ACTION_DOWN
             tapDownX = event.getX(index)
             tapDownY = event.getY(index)
@@ -267,9 +299,12 @@ class InkCanvasView(context: Context, private val listener: CanvasListener) :
                 id != null && canceled -> inProgress.cancelStroke(id, event)
                 id != null && isPenTapOnText(event) -> {
                     inProgress.cancelStroke(id, event)
-                    onTap(event.getX(index), event.getY(index))
+                    onTap(event.getX(index), event.getY(index), exact = true)
                 }
-                id != null -> inProgress.finishStroke(event, pointerId, id)
+                id != null -> {
+                    inProgress.finishStroke(event, pointerId, id)
+                    lastPenUpTime = event.eventTime
+                }
                 erasePage >= 0 -> listener.onEraseEnd()
                 lassoPage >= 0 && !canceled -> finishLasso()
             }
@@ -283,15 +318,120 @@ class InkCanvasView(context: Context, private val listener: CanvasListener) :
             tapCandidate = false
             removeCallbacks(longPress)
             if (isTap) onTap(event.x, event.y)
+            if (event.actionMasked == MotionEvent.ACTION_UP && fingerGesture == FingerGesture.TURN) releaseTurn(event)
             resetFingerTracking(event, excludeIndex = index)
         }
     }
 
-    private fun isOverText(x: Float, y: Float): Boolean {
+    // --- Turning pages (one page at a time, like paper) ---
+
+    private enum class FingerGesture { UNDECIDED, PAN, TURN }
+
+    private var fingerGesture = FingerGesture.UNDECIDED
+
+    /**
+     * One finger moving sideways on a page that fits the width turns the page; otherwise it pans. Returns true
+     * while the gesture belongs to the page turn (or is not decided yet).
+     */
+    private fun turnGesture(event: MotionEvent): Boolean {
+        val dx = event.x - tapDownX
+        val dy = event.y - tapDownY
+        if (fingerGesture == FingerGesture.UNDECIDED) {
+            if (hypot(dx, dy) < touchSlop) return true
+            val sideways = abs(dx) > abs(dy) * TURN_SLOPE && documentView.camera.zoom <= TURN_MAX_ZOOM
+            fingerGesture = if (sideways && startTurn(forward = dx < 0)) FingerGesture.TURN else FingerGesture.PAN
+            if (fingerGesture == FingerGesture.PAN) resetFingerTracking(event)
+        }
+        if (fingerGesture != FingerGesture.TURN) return false
+        turn?.let { setTurnProgress(it, (abs(dx) / (width * TURN_DISTANCE)).coerceIn(0f, 1f)) }
+        return true
+    }
+
+    /** Prepares the leaf: forward, the current page lifts off the next one; backward, the previous one comes down. */
+    private fun startTurn(forward: Boolean): Boolean {
+        val doc = document ?: return false
+        val to = currentPage + if (forward) 1 else -1
+        if (to !in doc.pages.indices) return false
+        turnAnimator?.end()
+        val layout = documentView.documentLayout()
+        val from = documentView.camera
+        val target = from.copy(top = layout.pageTop(to) - Camera.MARGIN)
+        val s = documentView.scale()
+        leafView.camera = if (forward) from else target
+        leafView.onlyPage = if (forward) currentPage else to
+        leafView.pivotX = -from.left * s // the spine: the left edge of the page
+        leafView.pivotY = height / 2f
+        leafView.setLayerType(LAYER_TYPE_HARDWARE, null)
+        leafView.visibility = VISIBLE
+        val pageTurn = PageTurn(currentPage, to, forward, from, target)
+        turn = pageTurn
+        if (forward) {
+            showPage(to)
+            applyCamera(target)
+        }
+        setTurnProgress(pageTurn, 0f)
+        return true
+    }
+
+    private fun setTurnProgress(pageTurn: PageTurn, progress: Float) {
+        pageTurn.progress = progress
+        val lifted = if (pageTurn.forward) progress else 1f - progress
+        leafView.rotationY = -MAX_LEAF_ANGLE * lifted
+    }
+
+    /** Lifting the finger: the page falls the way it was going (past a third, or flicked), else back. */
+    private fun releaseTurn(event: MotionEvent) {
+        val pageTurn = turn ?: return
+        val flicked = event.eventTime - tapDownTime < FLICK_MS &&
+            abs(event.x - tapDownX) > FLICK_DISTANCE_DP * resources.displayMetrics.density
+        val commit = pageTurn.progress >= COMMIT_PROGRESS || flicked
+        val target = if (commit) 1f else 0f
+        turnAnimator = ValueAnimator.ofFloat(pageTurn.progress, target).apply {
+            duration = (TURN_MS * abs(target - pageTurn.progress)).toLong().coerceAtLeast(1L)
+            interpolator = DecelerateInterpolator()
+            addUpdateListener { setTurnProgress(pageTurn, it.animatedValue as Float) }
+            doOnEnd { endTurn(pageTurn, commit) }
+            start()
+        }
+    }
+
+    private fun endTurn(pageTurn: PageTurn, committed: Boolean) {
+        if (turn !== pageTurn) return
+        turn = null
+        turnAnimator = null
+        val (page, camera) = when {
+            pageTurn.forward && !committed -> pageTurn.from to pageTurn.fromCamera
+            !pageTurn.forward && committed -> pageTurn.to to pageTurn.toCamera
+            else -> null to null
+        }
+        if (page != null && camera != null) {
+            showPage(page)
+            applyCamera(camera)
+        }
+        leafView.visibility = GONE
+        leafView.rotationY = 0f
+        leafView.setLayerType(LAYER_TYPE_NONE, null)
+        reportVisiblePage()
+    }
+
+    /** A page turn back to where it started (another finger or the pen arrived). */
+    private fun cancelTurn() {
+        val pageTurn = turn ?: return
+        turnAnimator?.cancel()
+        endTurn(pageTurn, committed = false)
+    }
+
+    private fun showPage(index: Int) {
+        currentPage = index
+        documentView.onlyPage = index
+    }
+
+    /** Exactly on a word of the text (no margin): writing next to the text never selects it. */
+    private fun isOnWord(x: Float, y: Float): Boolean {
         val world = toWorld(x, y)
         val layout = documentView.documentLayout()
         val pageIndex = layout.pageIndexAt(world[1])
-        return pageIndex >= 0 && documentView.textBoxAt(pageIndex, world[0], world[1] - layout.pageTop(pageIndex)) != null
+        return pageIndex >= 0 && documentView.wordAt(pageIndex, world[0], world[1] - layout.pageTop(pageIndex), exact = true) != null
     }
 
     private fun isPenTapOnText(event: MotionEvent): Boolean =
@@ -354,37 +494,43 @@ class InkCanvasView(context: Context, private val listener: CanvasListener) :
         listener.onLongPress(page.id, world[0], world[1] - layout.pageTop(pageIndex))
     }
 
-    private fun onTap(x: Float, y: Float) {
-        val doc = document ?: return
+    private fun onTap(x: Float, y: Float, exact: Boolean = false) {
         val world = toWorld(x, y)
         val layout = documentView.documentLayout()
         val pageIndex = layout.pageIndexAt(world[1])
-        val box = if (pageIndex >= 0) documentView.textBoxAt(pageIndex, world[0], world[1] - layout.pageTop(pageIndex)) else null
         documentView.highlight = null
+        if (pageIndex < 0) return listener.onEmptyTap()
+        val pageTop = layout.pageTop(pageIndex)
+        val word = documentView.wordAt(pageIndex, world[0], world[1] - pageTop, exact)
+        if (word != null) return reportWord(word, pageIndex)
+        val box = documentView.textBoxAt(pageIndex, world[0], world[1] - pageTop) ?: return listener.onEmptyTap()
+        listener.onTextBoxTapped(box, screenOf(box, pageIndex))
+    }
+
+    private fun reportWord(word: WordHit, pageIndex: Int) {
         val s = documentView.scale()
-        val pageTop = layout.pageTop(pageIndex.coerceAtLeast(0))
-        val doubt = if (pageIndex >= 0) documentView.doubtAt(pageIndex, world[0], world[1] - pageTop) else null
-        if (doubt != null) {
-            val camera = documentView.camera
-            listener.onDoubtTapped(
-                doubt.boxId, doubt.word, doubt.occurrence,
-                screenX = (doubt.bounds.minX - camera.left) * s,
-                screenY = (pageTop + doubt.bounds.maxY - camera.top) * s,
-            )
-            return
-        }
-        if (box == null) {
-            listener.onEmptyTap()
-            return
-        }
-        val tb = doc.textBoxesOf(doc.pages[pageIndex].id).first { it.id == box }
-        val screen = TextBoxScreen(
+        val camera = documentView.camera
+        val pageTop = documentView.documentLayout().pageTop(pageIndex)
+        listener.onWordTapped(
+            word.boxId, word.word, word.occurrence,
+            screenX = (word.bounds.minX - camera.left) * s,
+            screenY = (pageTop + word.bounds.maxY - camera.top) * s,
+            screen = screenOf(word.boxId, pageIndex),
+        )
+    }
+
+    /** Where a text box is on screen (px) and the zoom, so it can be edited in place. */
+    private fun screenOf(id: TextBoxId, pageIndex: Int): TextBoxScreen {
+        val doc = requireNotNull(document)
+        val tb = doc.textBoxesOf(doc.pages[pageIndex].id).first { it.id == id }
+        val s = documentView.scale()
+        val pageTop = documentView.documentLayout().pageTop(pageIndex)
+        return TextBoxScreen(
             left = (tb.x - documentView.camera.left) * s,
             top = (pageTop + tb.y - documentView.camera.top) * s,
             width = tb.width * s,
             scale = s,
         )
-        listener.onTextBoxTapped(box, screen)
     }
 
     /** Erases along the segment from the last eraser position, so fast movements leave no gaps. */
@@ -410,9 +556,12 @@ class InkCanvasView(context: Context, private val listener: CanvasListener) :
     private fun navigate(event: MotionEvent) {
         val fingers = event.pointerCount
         if (fingers != lastFingerCount) {
+            if (fingers > 1 && fingerGesture == FingerGesture.TURN) cancelTurn()
+            if (fingers > 1) fingerGesture = FingerGesture.PAN
             resetFingerTracking(event)
             return
         }
+        if (fingers == 1 && turnGesture(event)) return
         val (focusX, focusY, span) = focusAndSpan(event)
         var next = documentView.camera
         val layout = documentView.documentLayout()
@@ -460,7 +609,8 @@ class InkCanvasView(context: Context, private val listener: CanvasListener) :
             documentView.camera = camera
             return
         }
-        val clamped = camera.clamped(width, height, layout.width, layout.height)
+        val page = document?.pages?.getOrNull(currentPage)
+        val clamped = if (page == null) camera else camera.clamped(width, height, layout.width, page.height, layout.pageTop(currentPage))
         documentView.camera = clamped
         listener.onCameraChanged(clamped)
         reportVisiblePage()
@@ -468,8 +618,7 @@ class InkCanvasView(context: Context, private val listener: CanvasListener) :
 
     private fun reportVisiblePage() {
         val doc = document ?: return
-        val centerWorldY = documentView.camera.top + height / 2f / documentView.scale()
-        val index = documentView.documentLayout().pageIndexAt(centerWorldY)
+        val index = currentPage
         if (index != lastVisiblePage) {
             lastVisiblePage = index
             listener.onVisiblePageChanged(index, doc.pages.size)
@@ -481,12 +630,22 @@ class InkCanvasView(context: Context, private val listener: CanvasListener) :
         val doc = document
         if (doc != null) {
             strokes.values.forEach { ink -> toDomain(ink, doc)?.let { stroke ->
+                if (circledWord(stroke, doc)) return@let
                 documentView.prepare(stroke)
                 listener.onStrokeFinished(stroke)
             } }
         }
         documentView.invalidate()
         inProgress.removeFinishedStrokes(strokes.keys)
+    }
+
+    /** A circle drawn around a word of the text opens that word's menu instead of becoming ink. */
+    private fun circledWord(stroke: Stroke, doc: EditorDocument): Boolean {
+        val polygon = SelectionGeometry.loop(stroke.points) ?: return false
+        val pageIndex = doc.pages.indexOfFirst { it.id == stroke.pageId }
+        val word = documentView.wordInside(pageIndex, polygon) ?: return false
+        reportWord(word, pageIndex)
+        return true
     }
 
     private fun toDomain(ink: InkStroke, doc: EditorDocument): Stroke? {
@@ -535,8 +694,22 @@ class InkCanvasView(context: Context, private val listener: CanvasListener) :
 
     private companion object {
         const val NO_POINTER = -1
+        /** Sideways movement must dominate this much to turn a page rather than pan. */
+        const val TURN_SLOPE = 1.5f
+        /** Pages turn only when not zoomed in (zoomed in, one finger pans across the page). */
+        const val TURN_MAX_ZOOM = 1.05f
+        /** Share of the view width the finger travels for a full turn. */
+        const val TURN_DISTANCE = 0.6f
+        const val COMMIT_PROGRESS = 0.33f
+        const val FLICK_MS = 250L
+        const val FLICK_DISTANCE_DP = 60f
+        const val TURN_MS = 320L
+        const val MAX_LEAF_ANGLE = 90f
+        /** Perspective of the turning leaf: far enough that it does not look distorted. */
+        const val LEAF_CAMERA_DISTANCE = 6_000f
         const val ERASER_RADIUS_DP = 10f
         const val TAP_TIMEOUT_MS = 300L
+        const val WRITING_PAUSE_MS = 1_200L
 
         /**
          * Lenovo Tab Pen Pro double tap: Bluetooth key with keyCode 601, observed on TB710FU (Android 16) via
@@ -547,4 +720,9 @@ class InkCanvasView(context: Context, private val listener: CanvasListener) :
         /** Standard stylus tail button (API 34+) plus known vendor double-tap keys. */
         val PEN_TOOL_SWITCH_KEYS = setOf(KeyEvent.KEYCODE_STYLUS_BUTTON_TAIL, KEYCODE_LENOVO_PEN_DOUBLE_TAP)
     }
+}
+
+/** A page being turned from [from] to [to]; the cameras frame each page, [progress] 0 (start) … 1 (turned). */
+private class PageTurn(val from: Int, val to: Int, val forward: Boolean, val fromCamera: Camera, val toCamera: Camera) {
+    var progress = 0f
 }

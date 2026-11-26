@@ -25,8 +25,9 @@ import it.tratto.notes.feature.editor.R
 import kotlin.math.roundToInt
 
 /**
- * One slim bar under a doubtful word (docs/DESIGN.md: paperAlt, hairline border, no shadow): the other readings
- * first (one tap replaces the word), then "OK" (the word is right) and "Handwriting" (brings the ink back).
+ * One slim bar under a word (docs/DESIGN.md: paperAlt, hairline border, no shadow): the other readings and
+ * suggestions first (one tap replaces the word), then "OK" (an underlined word is right), "Edit" (the text opens with
+ * the word selected) and "Back to ink" (brings the handwriting back).
  */
 @Composable
 internal fun DoubtMenuBar(
@@ -34,6 +35,7 @@ internal fun DoubtMenuBar(
     anchor: Offset,
     onChoose: (String) -> Unit,
     onKeep: () -> Unit,
+    onEdit: () -> Unit,
     onRestore: () -> Unit,
 ) {
     val colors = TrattoTheme.colors
@@ -52,7 +54,8 @@ internal fun DoubtMenuBar(
             }
         }
         if (menu.alternatives.isNotEmpty()) Box(Modifier.padding(horizontal = 4.dp).width(1.dp).height(24.dp).background(colors.hairline))
-        TextButton(onClick = onKeep) { Text(stringResource(R.string.doubt_keep), color = colors.inkMuted) }
+        if (menu.doubtful) TextButton(onClick = onKeep) { Text(stringResource(R.string.doubt_keep), color = colors.inkMuted) }
+        TextButton(onClick = onEdit) { Text(stringResource(R.string.doubt_edit), color = colors.inkMuted) }
         if (menu.canRestore) {
             TextButton(onClick = onRestore) { Text(stringResource(R.string.doubt_handwriting), color = colors.inkMuted) }
         }

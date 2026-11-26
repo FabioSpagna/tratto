@@ -31,6 +31,9 @@ interface TextCorrector {
     /** Uncommon words the user typed or corrected (names, terms) become personal words, preferred from now on. */
     suspend fun learn(words: Collection<String>, language: String)
 
+    /** Words the user may have meant by [word]: the corrections they made before, then similar common words. */
+    suspend fun suggest(word: String, language: String): List<String>
+
     /** The user replaced [wrong] with [right]: from now on a reading with [right] beats one with [wrong]. */
     suspend fun learnCorrection(wrong: String, right: String, language: String)
 
@@ -64,6 +67,13 @@ internal class DictionaryCorrector @Inject constructor(
         val doubts = withContext(Dispatchers.Default) { CandidateChooser.doubts(text, ranked, dictionary, words) }
         Log.d(TAG, "read dictionary=${dictionary != null} personal=${words.size} best='$best' ai='$refined' doubts=$doubts")
         return Reading(text, doubts)
+    }
+
+    override suspend fun suggest(word: String, language: String): List<String> {
+        val (dictionary, fixes) = lock.withLock { dictionary(language) to corrections() }
+        val lower = word.lowercase()
+        val similar = withContext(Dispatchers.Default) { dictionary?.neighbours(lower).orEmpty() }
+        return (listOfNotNull(fixes[lower]) + similar).map { CandidateChooser.matchCase(it, word) }.distinct()
     }
 
     override suspend fun review(page: String, text: String, doubts: Map<String, List<String>>, language: String): Map<String, String> {

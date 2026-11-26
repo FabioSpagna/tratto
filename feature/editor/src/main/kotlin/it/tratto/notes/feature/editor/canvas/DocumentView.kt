@@ -20,7 +20,7 @@ import it.tratto.notes.core.model.PageId
 import it.tratto.notes.core.model.StrokeId
 import it.tratto.notes.core.model.TextBox
 import it.tratto.notes.core.model.TextBoxId
-import it.tratto.notes.core.model.Words
+import it.tratto.notes.core.inkcodec.SelectionGeometry
 import it.tratto.notes.feature.editor.document.Camera
 import it.tratto.notes.feature.editor.document.DocumentLayout
 import it.tratto.notes.feature.editor.document.EditorDocument
@@ -36,8 +36,8 @@ data class CanvasColors(
     val accent: Int,
 )
 
-/** An underlined word under a tap: its box, the word, which occurrence in the box, and its area (page units). */
-data class DoubtHit(val boxId: TextBoxId, val word: String, val occurrence: Int, val bounds: Bounds)
+/** A word of a text box under a gesture: its box, the word, which occurrence in the box, its area (page units). */
+data class WordHit(val boxId: TextBoxId, val word: String, val occurrence: Int, val bounds: Bounds, val doubtful: Boolean)
 
 /** Live reading of the line being written, drawn faintly just above its handwriting (page coordinates). */
 data class LivePreviewText(val pageId: PageId, val bounds: Bounds, val text: String)
@@ -62,6 +62,7 @@ internal class DocumentView(context: Context) : View(context) {
     private val typesetter = TextBoxTypesetter(ResourcesCompat.getFont(context, it.tratto.notes.core.designsystem.R.font.inter_variable))
     private var textColor = 0
     private val textLayouts = HashMap<TextBoxId, Pair<TextBox, StaticLayout>>()
+    private val textWords = HashMap<TextBoxId, Pair<TextBox, List<WordHit>>>()
     private val outlinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val previewPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
         typeface = ResourcesCompat.getFont(context, it.tratto.notes.core.designsystem.R.font.inter_variable)
@@ -104,6 +105,13 @@ internal class DocumentView(context: Context) : View(context) {
             field = value
         }
 
+    /** The one page shown (pages are turned one at a time), or -1 for every page in view. */
+    var onlyPage: Int = -1
+        set(value) {
+            if (field != value) invalidate()
+            field = value
+        }
+
     /** Text box being edited in place (drawn by the editor overlay instead). */
     var editingTextBox: TextBoxId? = null
         set(value) {
@@ -120,13 +128,33 @@ internal class DocumentView(context: Context) : View(context) {
         }?.id
     }
 
-    /** The underlined word at a page point (with a finger-sized margin), if any. */
-    fun doubtAt(pageIndex: Int, x: Float, y: Float): DoubtHit? {
-        val page = document?.pages?.getOrNull(pageIndex) ?: return null
+    /**
+     * The word at a page point: an underlined one with a finger-sized margin first (they are meant to be tapped),
+     * otherwise any word right under the point. [exact]: only the word under the point (pen taps).
+     */
+    fun wordAt(pageIndex: Int, x: Float, y: Float, exact: Boolean = false): WordHit? {
+        val boxes = boxesOn(pageIndex).asReversed()
+        if (exact) return boxes.firstNotNullOfOrNull { box -> hits(box).firstOrNull { it.bounds.contains(x, y, 0f) } }
         val margin = DOUBT_TOUCH_SLOP / scale()
-        return document?.textBoxesOf(page.id).orEmpty().asReversed().firstNotNullOfOrNull { box ->
-            doubtRanges(box).firstOrNull { it.bounds.contains(x, y, margin) }
-        }
+        return boxes.firstNotNullOfOrNull { box -> hits(box).firstOrNull { it.doubtful && it.bounds.contains(x, y, margin) } }
+            ?: boxes.firstNotNullOfOrNull { box -> hits(box).firstOrNull { it.bounds.contains(x, y, WORD_TOUCH_SLOP / scale()) } }
+    }
+
+    /** The word circled by [polygon] (page coordinates): the first whose centre is inside it. */
+    fun wordInside(pageIndex: Int, polygon: FloatArray): WordHit? = boxesOn(pageIndex).firstNotNullOfOrNull { box ->
+        hits(box).firstOrNull { SelectionGeometry.contains(polygon, (it.bounds.minX + it.bounds.maxX) / 2, (it.bounds.minY + it.bounds.maxY) / 2) }
+    }
+
+    private fun boxesOn(pageIndex: Int): List<TextBox> {
+        val page = document?.pages?.getOrNull(pageIndex) ?: return emptyList()
+        return document?.textBoxesOf(page.id).orEmpty().filter { it.id != editingTextBox }
+    }
+
+    private fun hits(box: TextBox): List<WordHit> {
+        textWords[box.id]?.takeIf { it.first == box }?.let { return it.second }
+        val words = typesetter.wordsIn(layoutOf(box), box).map { WordHit(box.id, it.word, it.occurrence, it.bounds, it.word in box.doubts) }
+        textWords[box.id] = box to words
+        return words
     }
 
     var camera: Camera = Camera()
@@ -144,6 +172,7 @@ internal class DocumentView(context: Context) : View(context) {
             patternPaint.color = newColors.hairline
             textColor = newColors.darkInk
             textLayouts.clear()
+            textWords.clear()
         }
         if (newDocument !== document) {
             document = newDocument
@@ -180,6 +209,7 @@ internal class DocumentView(context: Context) : View(context) {
         borderPaint.strokeWidth = 1f
         val visible = layout.visiblePages(camera.top, camera.top + height / s)
         for (index in visible) {
+            if (onlyPage >= 0 && index != onlyPage) continue
             val page = doc.pages[index]
             val top = layout.pageTop(index)
             canvas.withMatrix(worldToScreen) {
@@ -213,27 +243,10 @@ internal class DocumentView(context: Context) : View(context) {
         doubtPaint.color = (textColor and 0x00FFFFFF) or 0x99000000.toInt()
         doubtPaint.strokeWidth = 1.5f / s
         doubtPaint.pathEffect = DashPathEffect(floatArrayOf(0.1f / s, 4f / s), 0f)
-        doubtRanges(box).forEach { hit ->
+        hits(box).forEach { hit ->
+            if (!hit.doubtful) return@forEach
             val y = hit.bounds.maxY + 2f / s
             canvas.drawLine(hit.bounds.minX, y, hit.bounds.maxX, y, doubtPaint)
-        }
-    }
-
-    /** Where each doubtful word of [box] is laid out (page units), one entry per occurrence. */
-    private fun doubtRanges(box: TextBox): List<DoubtHit> {
-        if (box.doubts.isEmpty()) return emptyList()
-        val layout = layoutOf(box)
-        val text = layout.text.toString()
-        return box.doubts.keys.flatMap { word ->
-            Words.rangesOf(text, word).mapIndexed { occurrence, range ->
-                val line = layout.getLineForOffset(range.first)
-                val left = layout.getPrimaryHorizontal(range.first)
-                val right = if (layout.getLineForOffset(range.last + 1) == line) layout.getPrimaryHorizontal(range.last + 1) else layout.getLineRight(line)
-                DoubtHit(
-                    box.id, word, occurrence,
-                    Bounds(box.x + left, box.y + layout.getLineTop(line), box.x + right, box.y + layout.getLineBaseline(line).toFloat()),
-                )
-            }
         }
     }
 
@@ -292,6 +305,7 @@ internal class DocumentView(context: Context) : View(context) {
     private companion object {
         /** Extra touch area around an underlined word, in screen px. */
         const val DOUBT_TOUCH_SLOP = 16f
+        const val WORD_TOUCH_SLOP = 4f
         const val PREVIEW_TEXT_SCALE = 0.75f
         /** Page units between the preview's baseline and the top of the handwriting. */
         const val PREVIEW_GAP = 8f
