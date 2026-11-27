@@ -28,6 +28,7 @@ import it.tratto.notes.core.model.NotebookId
 import it.tratto.notes.core.model.Page
 import it.tratto.notes.core.model.PageBackground
 import it.tratto.notes.core.model.PageId
+import it.tratto.notes.core.model.Ruling
 import it.tratto.notes.core.model.Stroke
 import it.tratto.notes.core.model.StrokePoints
 import it.tratto.notes.core.model.ToolType
@@ -194,6 +195,7 @@ class EditorViewModel @AssistedInject constructor(
         viewModelScope.launch {
             val loaded = content.load(notebookId)
             _state.update { it.copy(document = EditorDocument(loaded.pages, loaded.strokes, loaded.textBoxes), loading = false) }
+            loaded.pages.filter { it.background == PageBackground.LINED }.forEach { snapToRuling(it.id) }
             profile.observe(loaded.strokes.values.flatten().filter { it.tool != ToolType.HIGHLIGHTER }.takeLast(PROFILE_SEED_STROKES))
             // Index pages written before the model was available (skipped quickly when already indexed).
             loaded.strokes.forEach { (pageId, strokes) -> indexer.schedule(pageId, strokes, delayMillis = INITIAL_INDEX_DELAY) }
@@ -627,7 +629,7 @@ class EditorViewModel @AssistedInject constructor(
                 id = TextBoxId.new(),
                 pageId = pageId,
                 x = bounds.minX,
-                y = bounds.minY,
+                y = textTop(pageId, lines.first()),
                 width = (bounds.maxX - bounds.minX).coerceAtLeast(MIN_TEXT_WIDTH),
                 text = markdown,
                 doubts = doubts,
@@ -709,6 +711,26 @@ class EditorViewModel @AssistedInject constructor(
         val page = _state.value.document.pages.getOrNull(pageIndex)?.copy(background = background) ?: return
         _state.update { it.copy(document = it.document.withPage(page)) }
         content.setBackground(page)
+        if (background == PageBackground.LINED) snapToRuling(page.id)
+    }
+
+    /**
+     * Top of a new paragraph for its first handwritten [line]: on lined paper its baseline goes on the ruled line
+     * nearest the handwriting's baseline, elsewhere it starts where the handwriting starts.
+     */
+    private fun textTop(pageId: PageId, line: ConvertedLine): Float {
+        val page = _state.value.document.pages.firstOrNull { it.id == pageId }
+        if (page?.background != PageBackground.LINED) return line.bounds.minY
+        val baseline = line.bounds.maxY - (line.bounds.maxY - line.bounds.minY) * DESCENDER_SHARE
+        return Ruling.boxTopFor(baseline, TextBox.DEFAULT_FONT_SIZE, Ruling.rowsOf(TextPlacement.markdownOf(line)))
+    }
+
+    /** Text placed before the ruling was followed (or on a page just made lined) moves onto the ruled lines. */
+    private fun snapToRuling(pageId: PageId) {
+        val moved = _state.value.document.textBoxesOf(pageId).map { it to Ruling.snapped(it) }.filter { (old, new) -> old != new }
+        if (moved.isEmpty()) return
+        _state.update { state -> state.copy(document = moved.fold(state.document) { doc, (_, box) -> doc.withTextBox(box) }) }
+        moved.forEach { (_, box) -> content.saveTextBox(box) }
     }
 
     /** Inserts a blank page after [pageIndex], with the same paper. */
@@ -1001,6 +1023,8 @@ class EditorViewModel @AssistedInject constructor(
         const val MIME_PDF = "application/pdf"
         const val MIME_TEXT = "text/plain"
         const val LONG_PRESS_SLOP = 12f
+        /** Share of a handwritten line's height below its baseline (descenders). */
+        const val DESCENDER_SHARE = 0.2f
         /** Pause after writing over typed words before it replaces them. */
         const val CORRECTION_PAUSE = 1_500L
         /** How long a caret waits for the words to insert. */

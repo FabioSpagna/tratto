@@ -4,14 +4,13 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import it.tratto.notes.core.model.Page
 import it.tratto.notes.core.model.PageBackground
+import it.tratto.notes.core.model.Ruling
 
 /**
  * Paper patterns in world coordinates (docs/DESIGN.md → Sfondi pagina): light hairlines that never compete with the
  * ink. Lined: 8 mm with a 25 mm top margin; grid and dots: 5 mm.
  */
 internal object PagePattern {
-    private const val LINE_SPACING_MM = 8f
-    private const val TOP_MARGIN_MM = 25f
     private const val GRID_MM = 5f
 
     private val dotCache = HashMap<Pair<Float, Float>, FloatArray>()
@@ -22,10 +21,10 @@ internal object PagePattern {
         when (page.background) {
             PageBackground.BLANK -> Unit
             PageBackground.LINED -> {
-                var y = top + TOP_MARGIN_MM * Page.UNITS_PER_MM
+                var y = top + Ruling.TOP
                 while (y < top + page.height) {
                     canvas.drawLine(0f, y, page.width, y, paint)
-                    y += LINE_SPACING_MM * Page.UNITS_PER_MM
+                    y += Ruling.SPACING
                 }
             }
             PageBackground.GRID -> {

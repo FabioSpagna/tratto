@@ -64,6 +64,8 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import it.tratto.notes.core.designsystem.theme.TrattoTheme
 import it.tratto.notes.core.export.TextBoxTypesetter
+import androidx.compose.ui.text.style.LineHeightStyle
+import it.tratto.notes.core.model.Ruling
 import it.tratto.notes.core.model.Markdown
 import it.tratto.notes.core.model.MdStyle
 import it.tratto.notes.core.model.TextBox
@@ -120,8 +122,9 @@ internal fun InlineTextEditor(
     }
 
     val fontSizeSp = with(density) { (box.fontSize * screen.scale).toSp() }
+    val rowSp = with(density) { (Ruling.SPACING * screen.scale).toSp() }
     val barHeightPx = with(density) { BAR_HEIGHT.toPx() }
-    val transformation = remember(inkColor, fontSizeSp) { MarkdownTransformation(inkColor.copy(alpha = MARKER_ALPHA), fontSizeSp) }
+    val transformation = remember(inkColor, rowSp) { MarkdownTransformation(inkColor.copy(alpha = MARKER_ALPHA), rowSp) }
     Box(Modifier.fillMaxSize()) {
         FormatBar(
             text = value.text,
@@ -137,7 +140,8 @@ internal fun InlineTextEditor(
                 color = inkColor,
                 fontSize = fontSizeSp,
                 fontFamily = Inter,
-                lineHeight = (fontSizeSp.value * LINE_HEIGHT_EM).sp,
+                lineHeight = rowSp,
+                lineHeightStyle = ROW_STYLE,
             ),
             visualTransformation = transformation,
             onTextLayout = { layout = it },
@@ -214,7 +218,7 @@ private fun Modifier.penSelection(layout: () -> TextLayoutResult?, onSelect: (In
  * Live markdown styling with the same offsets as the source: bold, italic and headings applied, markers faint,
  * "- " bullets drawn as "•". Heading lines get their own (taller) line height, like on the page.
  */
-private class MarkdownTransformation(private val markerColor: Color, private val fontSize: TextUnit) : VisualTransformation {
+private class MarkdownTransformation(private val markerColor: Color, private val row: TextUnit) : VisualTransformation {
     override fun filter(text: AnnotatedString): TransformedText {
         val source = text.text
         val styled = buildAnnotatedString {
@@ -226,7 +230,8 @@ private class MarkdownTransformation(private val markerColor: Color, private val
                     MdStyle.HEADING1, MdStyle.HEADING2 -> {
                         val scale = TextBoxTypesetter.headingScale(span.style)
                         addStyle(SpanStyle(fontSize = scale.em, fontWeight = FontWeight(TextBoxTypesetter.HEADING_WEIGHT)), span.start, span.end)
-                        addStyle(ParagraphStyle(lineHeight = (fontSize.value * scale * LINE_HEIGHT_EM).sp), span.start, span.end)
+                        val rows = if (span.style == MdStyle.HEADING1) 2 else 1
+                        addStyle(ParagraphStyle(lineHeight = (row.value * rows).sp, lineHeightStyle = ROW_STYLE), span.start, span.end)
                     }
                     MdStyle.MARKUP -> addStyle(SpanStyle(color = markerColor), span.start, span.end)
                     MdStyle.BULLET -> Unit
@@ -236,13 +241,13 @@ private class MarkdownTransformation(private val markerColor: Color, private val
         return TransformedText(styled, OffsetMapping.Identity)
     }
 
-    override fun equals(other: Any?) = other is MarkdownTransformation && other.markerColor == markerColor && other.fontSize == fontSize
+    override fun equals(other: Any?) = other is MarkdownTransformation && other.markerColor == markerColor && other.row == row
 
-    override fun hashCode() = 31 * markerColor.hashCode() + fontSize.hashCode()
+    override fun hashCode() = 31 * markerColor.hashCode() + row.hashCode()
 }
 
 private val BAR_HEIGHT = 56.dp
 private const val MARKER_ALPHA = 0.35f
 
-/** Inter's natural line height (≈ 1.21 em) times the page's 1.15 line spacing, so lines match the page. */
-private const val LINE_HEIGHT_EM = 1.21f * TextBoxTypesetter.LINE_SPACING
+/** Rows as on the page: one ruling tall, baseline near the bottom (on the ruled line), see [Ruling]. */
+private val ROW_STYLE = LineHeightStyle(LineHeightStyle.Alignment.Bottom, LineHeightStyle.Trim.None)

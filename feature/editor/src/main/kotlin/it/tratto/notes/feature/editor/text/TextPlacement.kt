@@ -2,6 +2,7 @@ package it.tratto.notes.feature.editor.text
 
 import it.tratto.notes.core.model.Bounds
 import it.tratto.notes.core.model.Markdown
+import it.tratto.notes.core.model.Ruling
 import it.tratto.notes.core.model.TextBox
 import kotlin.math.abs
 
@@ -47,7 +48,7 @@ object TextPlacement {
         val b = first.bounds
         return boxes.mapNotNull { box ->
             val bottom = box.y + heightOf(box)
-            val lastLine = box.fontSize * LINE_SPACING * headingScale(box.text.substringAfterLast('\n'))
+            val lastLine = Ruling.SPACING * Ruling.rowsOf(box.text.substringAfterLast('\n'))
             val sameRow = b.minY < bottom && b.maxY >= bottom - lastLine && b.minX >= box.x
             val nextRow = b.minY >= bottom - lastLine / 2 && b.minY - bottom <= MAX_LINE_GAP &&
                 abs(b.minX - box.x) <= box.fontSize * MAX_INDENT
@@ -67,15 +68,8 @@ object TextPlacement {
 
     private fun isBlock(line: String) = line.startsWith("#") || line.startsWith("- ")
 
-    private fun headingScale(line: String) = when {
-        line.startsWith("## ") -> 1.3f
-        line.startsWith("# ") -> 1.6f
-        else -> 1f
-    }
-
     /** A handwritten dash or dot followed by words: "- milk", "•milk". */
     private val BULLET = Regex("^[-•·]\\s*(\\p{L}.*)$")
-    private const val LINE_SPACING = 1.15f
     private const val MAX_LINE_GAP = 1.6f * HandwritingProfile.DEFAULT_LINE_HEIGHT
     private const val MAX_INDENT = 6f
 }

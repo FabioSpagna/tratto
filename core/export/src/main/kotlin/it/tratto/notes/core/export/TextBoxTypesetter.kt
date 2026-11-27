@@ -7,12 +7,15 @@ import android.text.Spanned
 import android.text.StaticLayout
 import android.text.TextPaint
 import android.text.style.MetricAffectingSpan
+import android.text.style.LineHeightSpan
 import android.text.style.RelativeSizeSpan
 import it.tratto.notes.core.model.Markdown
 import it.tratto.notes.core.model.MdStyle
+import it.tratto.notes.core.model.Ruling
 import it.tratto.notes.core.model.Bounds
 import it.tratto.notes.core.model.TextBox
 import it.tratto.notes.core.model.Words
+import kotlin.math.roundToInt
 
 /** Laid-out size of a text box in page units (how much of the page its text covers). */
 interface TextBoxMetrics {
@@ -48,13 +51,37 @@ class TextBoxTypesetter(typeface: Typeface?) : TextBoxMetrics {
                 text.setSpan(RelativeSizeSpan(headingScale(span.style)), span.start, span.end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             }
         }
+        val descent = Ruling.descent(box.fontSize).roundToInt()
+        var start = 0
+        styled.text.split('\n').forEach { paragraph ->
+            val end = (start + paragraph.length + 1).coerceAtMost(text.length)
+            val heading = styled.spans.any { it.style == MdStyle.HEADING1 && it.start >= start && it.start < end }
+            if (end > start) text.setSpan(RowSpan(if (heading) 2 else 1, descent), start, end, Spanned.SPAN_PARAGRAPH)
+            start = end
+        }
         val linePaint = TextPaint(paint).apply {
             textSize = box.fontSize
             this.color = color
         }
         return StaticLayout.Builder.obtain(text, 0, text.length, linePaint, box.width.toInt().coerceAtLeast(1))
-            .setLineSpacing(0f, LINE_SPACING)
+            .setIncludePad(false)
+            .setUseLineSpacingFromFallbacks(false)
             .build()
+    }
+
+    /**
+     * Every line exactly [rows] rulings tall, counted from the box top so rounding never drifts, with the baseline
+     * [descent] above the row bottom: on lined paper the baseline sits on the ruled line ([Ruling]).
+     */
+    private class RowSpan(private val rows: Int, private val descent: Int) : LineHeightSpan {
+        override fun chooseHeight(text: CharSequence, start: Int, end: Int, spanstartv: Int, lineTop: Int, fm: Paint.FontMetricsInt) {
+            val row = (lineTop / Ruling.SPACING).roundToInt()
+            val bottom = ((row + rows) * Ruling.SPACING).roundToInt()
+            fm.descent = descent
+            fm.bottom = descent
+            fm.ascent = descent - (bottom - lineTop)
+            fm.top = fm.ascent
+        }
     }
 
     override fun height(box: TextBox): Float = layout(box, 0).height.toFloat()
@@ -105,7 +132,6 @@ class TextBoxTypesetter(typeface: Typeface?) : TextBoxMetrics {
     }
 
     companion object {
-        const val LINE_SPACING = 1.15f
         const val BOLD_WEIGHT = 700
         const val HEADING_WEIGHT = 650
         const val ITALIC_SKEW = -0.2f
