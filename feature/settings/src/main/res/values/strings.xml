@@ -61,4 +61,16 @@
     <string name="settings_language_system">Same as the system</string>
     <string name="settings_language_it" translatable="false">Italiano</string>
     <string name="settings_language_en" translatable="false">English</string>
+    <string name="backup_title">Backup</string>
+    <string name="backup_hint">Saves all notebooks, settings and personal words in one file, in a folder you choose (the tablet, a USB stick, a cloud app folder). Nothing is sent anywhere by Tratto.</string>
+    <string name="backup_save">Save a backup</string>
+    <string name="backup_restore">Restore…</string>
+    <string name="backup_saved">Backup saved.</string>
+    <string name="backup_restore_title">Restore this backup?</string>
+    <string name="backup_restore_message">All notebooks and settings on this tablet are replaced by the ones in the backup, then Tratto restarts. A copy of the current notebooks is kept on the tablet until the next restore.</string>
+    <string name="backup_restore_confirm">Replace and restart</string>
+    <string name="backup_error_not_backup">This file is not a Tratto backup.</string>
+    <string name="backup_error_damaged">The backup is damaged or incomplete: nothing was changed.</string>
+    <string name="backup_error_too_new">This backup comes from a newer version of Tratto: update the app first.</string>
+    <string name="backup_error_io">The file could not be read or written. Check the space and the folder, then try again.</string>
 </resources>

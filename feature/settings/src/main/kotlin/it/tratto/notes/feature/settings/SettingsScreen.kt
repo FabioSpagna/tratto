@@ -48,6 +48,14 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dagger.hilt.android.lifecycle.HiltViewModel
 import it.tratto.notes.core.data.AppSettings
+import it.tratto.notes.core.data.BackupManager
+import android.net.Uri
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import it.tratto.notes.core.data.PaperTheme
 import it.tratto.notes.core.data.DoubleTapAction
 import it.tratto.notes.core.data.PressureCurve
@@ -59,7 +67,27 @@ import it.tratto.notes.core.designsystem.theme.TrattoTheme
 import javax.inject.Inject
 
 @HiltViewModel
-class SettingsViewModel @Inject constructor(private val settings: AppSettings, val localAi: LocalAi) : ViewModel() {
+class SettingsViewModel @Inject constructor(
+    private val settings: AppSettings,
+    val localAi: LocalAi,
+    private val backups: BackupManager,
+) : ViewModel() {
+    private val _backup = MutableStateFlow<BackupStatus>(BackupStatus.Idle)
+    val backup: StateFlow<BackupStatus> = _backup.asStateFlow()
+
+    fun backupTo(target: Uri, appVersion: String) = runBackup { backups.backup(target, appVersion)?.let(BackupStatus::Failed) ?: BackupStatus.Saved }
+
+    /** On success the app restarts with the restored notebooks, so only a failure comes back. */
+    fun restoreFrom(source: Uri) = runBackup { BackupStatus.Failed(backups.restore(source)) }
+
+    fun dismissBackupStatus() = _backup.update { BackupStatus.Idle }
+
+    private fun runBackup(work: suspend () -> BackupStatus) {
+        if (_backup.value == BackupStatus.Working) return
+        _backup.value = BackupStatus.Working
+        viewModelScope.launch { _backup.value = work() }
+    }
+
     val paperTheme = settings.paperTheme
     val autoConvert = settings.autoConvert
     val strikeToErase = settings.strikeToErase
@@ -134,6 +162,9 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = hiltViewMo
             SectionTitle(R.string.settings_section_language)
             ChoiceSection(R.string.settings_writing_language, languageOptions, language, viewModel::setRecognitionLanguage, hint = R.string.settings_writing_language_hint)
             AppLanguageSection()
+            SectionTitle(R.string.backup_title)
+            val backupStatus by viewModel.backup.collectAsStateWithLifecycle()
+            BackupSection(backupStatus, viewModel::backupTo, viewModel::restoreFrom, viewModel::dismissBackupStatus)
             LocalAiSection(viewModel.localAi)
             InfoSection()
         }

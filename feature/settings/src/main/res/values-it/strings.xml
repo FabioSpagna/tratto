@@ -59,4 +59,16 @@
     <string name="settings_app_language">Lingua dell\'app</string>
     <string name="settings_app_language_system_only">Segue la lingua del sistema (Impostazioni › Sistema › Lingue).</string>
     <string name="settings_language_system">Come il sistema</string>
+    <string name="backup_title">Backup</string>
+    <string name="backup_hint">Salva tutti i quaderni, le impostazioni e le parole personali in un unico file, nella cartella che scegli tu (il tablet, una chiavetta USB, la cartella di un\'app cloud). Tratto non invia nulla da nessuna parte.</string>
+    <string name="backup_save">Salva un backup</string>
+    <string name="backup_restore">Ripristina…</string>
+    <string name="backup_saved">Backup salvato.</string>
+    <string name="backup_restore_title">Ripristinare questo backup?</string>
+    <string name="backup_restore_message">Tutti i quaderni e le impostazioni di questo tablet vengono sostituiti da quelli del backup, poi Tratto si riavvia. Una copia dei quaderni attuali resta sul tablet fino al prossimo ripristino.</string>
+    <string name="backup_restore_confirm">Sostituisci e riavvia</string>
+    <string name="backup_error_not_backup">Questo file non è un backup di Tratto.</string>
+    <string name="backup_error_damaged">Il backup è danneggiato o incompleto: non è stato cambiato nulla.</string>
+    <string name="backup_error_too_new">Questo backup viene da una versione più recente di Tratto: aggiorna prima l\'app.</string>
+    <string name="backup_error_io">Non è stato possibile leggere o scrivere il file. Controlla lo spazio e la cartella, poi riprova.</string>
 </resources>

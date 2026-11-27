@@ -35,6 +35,9 @@ internal abstract class DataModule {
     @Binds
     abstract fun settings(impl: SharedAppSettings): AppSettings
 
+    @Binds
+    abstract fun backup(impl: FileBackupManager): BackupManager
+
     companion object {
         @Provides
         @Singleton
