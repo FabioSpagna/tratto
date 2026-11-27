@@ -6,6 +6,7 @@ import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.util.Log
 import android.util.LruCache
+import androidx.core.graphics.createBitmap
 import dagger.hilt.android.qualifiers.ApplicationContext
 import it.tratto.notes.core.data.NotebookContentRepository
 import it.tratto.notes.core.model.NotebookId
@@ -53,7 +54,7 @@ internal class CachedPageThumbnails @Inject constructor(
         if (strokes.isEmpty() && boxes.isEmpty()) return@withContext null
         val width = WIDTH_PX
         val height = (width * page.height / page.width).toInt()
-        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val bitmap = createBitmap(width, height)
         painter.draw(Canvas(bitmap), page, strokes, boxes, scale = width / page.width, withPattern = true)
         withContext(Dispatchers.IO) {
             dir.listFiles { f -> f.name.startsWith("${notebookId.value}-") }?.forEach { it.delete() } // older versions

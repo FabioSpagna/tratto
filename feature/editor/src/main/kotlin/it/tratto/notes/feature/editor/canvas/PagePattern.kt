@@ -2,6 +2,7 @@ package it.tratto.notes.feature.editor.canvas
 
 import android.graphics.Canvas
 import android.graphics.Paint
+import androidx.core.graphics.withTranslation
 import it.tratto.notes.core.model.Page
 import it.tratto.notes.core.model.PageBackground
 import it.tratto.notes.core.model.Ruling
@@ -36,10 +37,7 @@ internal object PagePattern {
             }
             PageBackground.DOTTED -> {
                 paint.strokeWidth = pixelWorld * 2.5f
-                canvas.save()
-                canvas.translate(0f, top)
-                canvas.drawPoints(dots(page.width, page.height), paint)
-                canvas.restore()
+                canvas.withTranslation(0f, top) { drawPoints(dots(page.width, page.height), paint) }
             }
         }
     }
