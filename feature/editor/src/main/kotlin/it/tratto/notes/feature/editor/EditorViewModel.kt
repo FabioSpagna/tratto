@@ -569,8 +569,11 @@ class EditorViewModel @AssistedInject constructor(
         val all = tail.strokes + strokes
         val prefix = tail.box.text.substring(0, tail.textStart)
         val line = recognizeLines(pageId, all, context = Markdown.plain(prefix).takeLast(PRE_CONTEXT_CHARS)).singleOrNull() ?: return false
-        val text = prefix + TextPlacement.markdownOf(line)
-        Log.d(TAG, "reread line: '${tail.box.text.substring(tail.textStart)}' + ${strokes.size} strokes -> '${TextPlacement.markdownOf(line)}'")
+        // In the middle of a paragraph the line is plain text: a heading or bullet marker there would show as "##".
+        val midParagraph = prefix.isNotEmpty() && !prefix.endsWith('\n')
+        val markdown = if (midParagraph) line.text.trim() else TextPlacement.markdownOf(line)
+        val text = prefix + markdown
+        Log.d(TAG, "reread line: '${tail.box.text.substring(tail.textStart)}' + ${strokes.size} strokes -> '$markdown'")
         val box = tail.box.copy(
             text = text,
             width = maxOf(tail.box.width, bounds.maxX - tail.box.x),
