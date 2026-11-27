@@ -163,6 +163,8 @@ fun EditorScreen(
                 onSelectColor = viewModel::selectColor,
                 onSelectSize = viewModel::selectSize,
                 onSelectEraserMode = viewModel::selectEraserMode,
+                recentColors = state.recentColors,
+                onPickCustomColor = viewModel::pickCustomColor,
                 modifier = Modifier.padding(top = 4.dp).panelUnder(anchors[panel] ?: 0f),
             )
         }

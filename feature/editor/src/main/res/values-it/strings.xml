@@ -83,4 +83,10 @@
     </plurals>
     <string name="eraser_word">Parola intera</string>
     <string name="eraser_area">Area</string>
+    <string name="color_recent">Recenti</string>
+    <string name="color_other">Altro colore…</string>
+    <string name="color_picker_area">Saturazione e luminosità</string>
+    <string name="color_picker_hue">Tonalità</string>
+    <string name="color_picker_hex">Codice esadecimale del colore</string>
+    <string name="color_picker_use">Usa</string>
 </resources>

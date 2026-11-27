@@ -96,6 +96,17 @@ class EditorViewModelTest {
     }
 
     @Test
+    fun customColor_isUsed_andRemembered() {
+        val settings = FakeSettings()
+        val vm = newViewModel(settings = settings)
+        vm.pickCustomColor(ToolType.BALLPOINT, 0xFF123456.toInt())
+        assertEquals(0xFF123456.toInt(), vm.state.value.tools.settingOf(ToolType.BALLPOINT).colorArgb)
+        assertEquals(listOf(0xFF123456.toInt()), vm.state.value.recentColors)
+        assertEquals(0xFF123456.toInt(), it.tratto.notes.feature.editor.ui.parseHex("123456"))
+        assertEquals(null, it.tratto.notes.feature.editor.ui.parseHex("12345"))
+    }
+
+    @Test
     fun penDoubleTap_followsTheSetting() {
         val settings = FakeSettings()
         val vm = newViewModel(settings = settings)

@@ -150,7 +150,7 @@ class FakeSettings(auto: Boolean = false) : AppSettings {
     override val onboardingDone = MutableStateFlow(true)
     override fun setOnboardingDone() { onboardingDone.value = true }
     override val recentColors = MutableStateFlow(emptyList<Int>())
-    override fun addRecentColor(argb: Int) { recentColors.value = (listOf(argb) + recentColors.value - argb).take(AppSettings.MAX_RECENT_COLORS) }
+    override fun addRecentColor(argb: Int) { recentColors.value = (listOf(argb) + (recentColors.value - argb)).take(AppSettings.MAX_RECENT_COLORS) }
 }
 
 class FakeExporter : NotebookExporter {

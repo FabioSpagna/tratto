@@ -82,4 +82,10 @@
     </plurals>
     <string name="eraser_word">Whole word</string>
     <string name="eraser_area">Area</string>
+    <string name="color_recent">Recent</string>
+    <string name="color_other">Other color…</string>
+    <string name="color_picker_area">Saturation and brightness</string>
+    <string name="color_picker_hue">Hue</string>
+    <string name="color_picker_hex">Hexadecimal color code</string>
+    <string name="color_picker_use">Use</string>
 </resources>

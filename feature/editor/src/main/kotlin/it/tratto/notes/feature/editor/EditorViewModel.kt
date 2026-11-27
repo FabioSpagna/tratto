@@ -93,6 +93,8 @@ data class EditorUiState(
     val scribbleToErase: Boolean = true,
     val sideButton: SideButtonAction = SideButtonAction.ERASER,
     val pressureCurve: PressureCurve = PressureCurve.NORMAL,
+    /** Ink colors picked freely, most recent first. */
+    val recentColors: List<Int> = emptyList(),
     /** Words a scribble just deleted: a short notice offers "Undo". */
     val erased: ErasedNotice? = null,
     /** Sheet color only (the UI follows the system theme). */
@@ -225,6 +227,9 @@ class EditorViewModel @AssistedInject constructor(
         }
         viewModelScope.launch {
             settings.pressureCurve.collect { curve -> _state.update { it.copy(pressureCurve = curve) } }
+        }
+        viewModelScope.launch {
+            settings.recentColors.collect { recent -> _state.update { it.copy(recentColors = recent) } }
         }
         viewModelScope.launch {
             settings.recognitionLanguage.collect { tag -> _state.update { it.copy(recognitionLanguage = tag) } }
@@ -721,6 +726,12 @@ class EditorViewModel @AssistedInject constructor(
     }
 
     fun selectColor(type: ToolType, argb: Int) = updateTools { it.withColor(type, argb) }
+
+    /** A color from the free picker: used now and kept among the recent ones (stored opaque). */
+    fun pickCustomColor(type: ToolType, argb: Int) {
+        selectColor(type, argb)
+        settings.addRecentColor(argb or 0xFF000000.toInt())
+    }
 
     fun selectSize(type: ToolType, index: Int) = updateTools { it.withSizeIndex(type, index) }
 
