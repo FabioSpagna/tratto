@@ -49,8 +49,14 @@ data class LivePreviewText(val pageId: PageId, val bounds: Bounds, val text: Str
 /** Areas of a page (page coordinates) that the gesture being drawn will erase. */
 data class ErasePreview(val pageId: PageId, val areas: List<Bounds>)
 
-/** The selected area of a page (page coordinates), outlined while a lasso selection is active. */
-data class SelectionBox(val pageId: PageId, val bounds: Bounds)
+/**
+ * The selected area of a page (page coordinates): outlined for a lasso selection, or, for selected words ([words] =
+ * each word's area), tinted word by word with a handle at each end.
+ */
+data class SelectionBox(val pageId: PageId, val bounds: Bounds, val strokeIds: Set<StrokeId> = emptySet(), val words: List<Bounds>? = null)
+
+/** The ring that fills while the pen is held still on a word ([progress] 0 to 1, page coordinates). */
+data class PressRing(val pageId: PageId, val x: Float, val y: Float, val progress: Float)
 
 /**
  * Draws the pages and the finished strokes of the visible part of the document. Ink strokes are built once per
@@ -91,6 +97,25 @@ internal class DocumentView(context: Context) : View(context) {
             if (field != value) invalidate()
             field = value
         }
+
+    /** The selection being dragged by (dx, dy) page units: its strokes are drawn moved. */
+    var selectionOffset: Pair<Float, Float>? = null
+        set(value) {
+            if (field != value) invalidate()
+            field = value
+        }
+
+    var pressRing: PressRing? = null
+        set(value) {
+            if (field != value) invalidate()
+            field = value
+        }
+    private val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+    }
+    private val selectionFill = Paint()
+    private val movedToScreen = Matrix()
 
     /** A search hit to highlight until the next tap. */
     var highlight: SelectionBox? = null
@@ -261,6 +286,7 @@ internal class DocumentView(context: Context) : View(context) {
                 doc.textBoxesOf(page.id).forEach { box -> if (box.id != editingTextBox) drawTextBox(this, box, s) }
                 selection?.takeIf { it.pageId == page.id }?.let { drawSelection(this, it, s, colors) }
                 erasePreview?.takeIf { it.pageId == page.id }?.let { drawErasePreview(this, it, s, colors) }
+                pressRing?.takeIf { it.pageId == page.id }?.let { drawPressRing(this, it, s, colors) }
                 livePreview?.takeIf { it.pageId == page.id }?.let { drawPreview(this, it) }
                 highlight?.takeIf { it.pageId == page.id }?.let { h ->
                     highlightPaint.color = (colors.accent and 0x00FFFFFF) or 0x33000000
@@ -296,11 +322,45 @@ internal class DocumentView(context: Context) : View(context) {
     }
 
     private fun drawSelection(canvas: Canvas, box: SelectionBox, s: Float, colors: CanvasColors) {
-        val pad = 8f / s
-        outlinePaint.color = colors.accent
-        outlinePaint.strokeWidth = 1.5f / s
-        outlinePaint.pathEffect = DashPathEffect(floatArrayOf(10f / s, 8f / s), 0f)
-        canvas.drawRect(box.bounds.minX - pad, box.bounds.minY - pad, box.bounds.maxX + pad, box.bounds.maxY + pad, outlinePaint)
+        val (dx, dy) = selectionOffset ?: (0f to 0f)
+        canvas.withTranslation(dx, dy) {
+            val words = box.words
+            if (words == null) {
+                val pad = 8f / s
+                outlinePaint.color = colors.accent
+                outlinePaint.strokeWidth = 1.5f / s
+                outlinePaint.pathEffect = DashPathEffect(floatArrayOf(10f / s, 8f / s), 0f)
+                drawRect(box.bounds.minX - pad, box.bounds.minY - pad, box.bounds.maxX + pad, box.bounds.maxY + pad, outlinePaint)
+            } else {
+                drawWordSelection(this, words, s, colors)
+            }
+        }
+    }
+
+    /** Each word tinted, a thin bar with a dot before the first word (dot on top) and after the last (dot below). */
+    private fun drawWordSelection(canvas: Canvas, words: List<Bounds>, s: Float, colors: CanvasColors) {
+        val pad = 3f / s
+        selectionFill.color = (colors.accent and 0x00FFFFFF) or 0x26000000
+        words.forEach { b -> canvas.drawRect(b.minX - pad, b.minY - pad, b.maxX + pad, b.maxY + pad, selectionFill) }
+        selectionFill.color = colors.accent
+        val bar = 2f / s
+        val dot = HANDLE_DOT / s
+        val first = words.first()
+        val last = words.last()
+        canvas.drawRect(first.minX - pad - bar, first.minY - pad, first.minX - pad, first.maxY + pad, selectionFill)
+        canvas.drawCircle(first.minX - pad - bar / 2, first.minY - pad - dot, dot, selectionFill)
+        canvas.drawRect(last.maxX + pad, last.minY - pad, last.maxX + pad + bar, last.maxY + pad, selectionFill)
+        canvas.drawCircle(last.maxX + pad + bar / 2, last.maxY + pad + dot, dot, selectionFill)
+    }
+
+    /** A thin track with an arc filling clockwise from the top, constant size on screen. */
+    private fun drawPressRing(canvas: Canvas, ring: PressRing, s: Float, colors: CanvasColors) {
+        val r = RING_RADIUS / s
+        ringPaint.strokeWidth = 3f / s
+        ringPaint.color = (colors.accent and 0x00FFFFFF) or 0x33000000
+        canvas.drawCircle(ring.x, ring.y, r, ringPaint)
+        ringPaint.color = colors.accent
+        canvas.drawArc(ring.x - r, ring.y - r, ring.x + r, ring.y + r, -90f, 360f * ring.progress, false, ringPaint)
     }
 
     private fun drawErasePreview(canvas: Canvas, preview: ErasePreview, s: Float, colors: CanvasColors) {
@@ -337,8 +397,13 @@ internal class DocumentView(context: Context) : View(context) {
 
     private fun draw(canvas: Canvas, stroke: Stroke, colors: CanvasColors) {
         val ink = inkCache.getOrPut(stroke.id) { InkAdapter.toInkStroke(stroke, displayColor(stroke, colors)) }
+        val offset = selectionOffset?.takeIf { stroke.id in selection?.strokeIds.orEmpty() }
+        val matrix = if (offset == null) strokeToScreen else movedToScreen.apply {
+            set(strokeToScreen)
+            preTranslate(offset.first, offset.second)
+        }
         // CanvasStrokeRenderer expects the canvas already transformed by the same matrix it receives.
-        canvas.withMatrix(strokeToScreen) { renderer.draw(this, ink, strokeToScreen) }
+        canvas.withMatrix(matrix) { renderer.draw(this, ink, matrix) }
     }
 
     private fun displayColor(stroke: Stroke, colors: CanvasColors) =
@@ -351,5 +416,8 @@ internal class DocumentView(context: Context) : View(context) {
         const val PREVIEW_TEXT_SCALE = 0.75f
         /** Page units between the preview's baseline and the top of the handwriting. */
         const val PREVIEW_GAP = 8f
+        /** Screen px: radius of the hold ring and of the selection handle dots. */
+        const val RING_RADIUS = 22f
+        const val HANDLE_DOT = 6f
     }
 }

@@ -4,8 +4,10 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.animation.ValueAnimator
 import android.graphics.Matrix
+import android.graphics.RectF
 import android.util.Log
 import android.view.animation.DecelerateInterpolator
+import androidx.core.animation.doOnCancel
 import androidx.core.animation.doOnEnd
 import kotlin.math.abs
 import android.view.HapticFeedbackConstants
@@ -66,8 +68,22 @@ interface CanvasListener {
     /** The eraser went over a piece of a text box (word, number, sign): [shown] = its characters as shown. */
     fun onErasePiece(id: TextBoxId, shown: IntRange)
 
-    /** A finger held still on the paper (selects the handwriting there). Page coordinates. */
-    fun onLongPress(pageId: PageId, x: Float, y: Float)
+    /** True when a long press at this page point would select a handwritten word. */
+    fun hasWordAt(pageId: PageId, x: Float, y: Float): Boolean
+
+    /** A pen or finger held still on the paper: selects the handwritten word there; false if there is none. */
+    fun onLongPress(pageId: PageId, x: Float, y: Float): Boolean
+
+    /** A selection handle dragged to a page point ([start]: the handle before the first word). */
+    fun onSelectionHandle(start: Boolean, x: Float, y: Float)
+
+    fun onSelectionHandleEnd()
+
+    /** The selection dragged by ([dx], [dy]) page units. */
+    fun onSelectionMoved(dx: Float, dy: Float)
+
+    /** Where the selection is on screen (view px), or null when it is not in view: its action bar sits under it. */
+    fun onSelectionScreen(rect: RectF?)
 
     /** A finger tap on empty paper (clears the selection). */
     fun onEmptyTap()
@@ -209,6 +225,8 @@ class InkCanvasView(context: Context, private val listener: CanvasListener) :
         documentView.livePreview = preview
         pen = newPen
         colors = newColors
+        if (selection?.strokeIds != this.selection?.strokeIds) documentView.selectionOffset = null
+        this.selection = selection
         documentView.selection = selection
         if (newDocument !== document) {
             document = newDocument
@@ -220,6 +238,7 @@ class InkCanvasView(context: Context, private val listener: CanvasListener) :
             documentView.setDocument(newDocument, newColors)
             leafView.setDocument(newDocument, newColors)
         }
+        reportSelectionScreen()
     }
 
     /** Scrolls to [pageIndex] and highlights [bounds] (minX, minY, maxX, maxY in page coordinates), e.g. a search hit. */
@@ -273,6 +292,8 @@ class InkCanvasView(context: Context, private val listener: CanvasListener) :
             removeCallbacks(longPress)
             stylusPointerId = event.getPointerId(index)
             requestUnbufferedDispatch(event)
+            if (beginSelectionDrag(event.getX(index), event.getY(index))) return
+            if (selection != null) listener.onEmptyTap() // writing elsewhere ends the selection
             when {
                 (pen.mode == PenMode.ERASE || event.isEraserInput(index)) && pen.eraseArea -> startLasso(event, index, erasing = true)
                 pen.mode == PenMode.ERASE || event.isEraserInput(index) -> startErase(event, index)
@@ -283,9 +304,15 @@ class InkCanvasView(context: Context, private val listener: CanvasListener) :
                     penDownTime = event.eventTime
                     penOverText = event.eventTime - lastPenUpTime > WRITING_PAUSE_MS && isOnWord(penDownX, penDownY)
                     startStroke(event)
+                    postDelayed(holdCheck, HOLD_RING_DELAY_MS)
                 }
             }
         } else if (stylusPointerId == NO_POINTER) {
+            if (event.actionMasked == MotionEvent.ACTION_DOWN && beginSelectionDrag(event.getX(index), event.getY(index))) {
+                tapCandidate = false
+                removeCallbacks(longPress)
+                return
+            }
             if (event.actionMasked == MotionEvent.ACTION_DOWN) fingerGesture = FingerGesture.UNDECIDED
             tapCandidate = event.actionMasked == MotionEvent.ACTION_DOWN
             tapDownX = event.getX(index)
@@ -298,13 +325,21 @@ class InkCanvasView(context: Context, private val listener: CanvasListener) :
     }
 
     private fun onMove(event: MotionEvent) {
+        if (drag != Drag.NONE) {
+            val pointer = if (stylusPointerId != NO_POINTER) event.findPointerIndex(stylusPointerId) else 0
+            if (pointer >= 0) dragTo(event.getX(pointer), event.getY(pointer))
+            return
+        }
         if (stylusPointerId != NO_POINTER) {
             val index = event.findPointerIndex(stylusPointerId)
             if (index < 0) return
             val id = strokeId
             if (id != null) {
                 inProgress.addToStroke(event, stylusPointerId, id, predictor.predict())
-                if (hypot(event.getX(index) - penDownX, event.getY(index) - penDownY) > touchSlop) penOverText = false
+                if (hypot(event.getX(index) - penDownX, event.getY(index) - penDownY) > touchSlop) {
+                    penOverText = false
+                    cancelHold()
+                }
                 trackWet(event.getX(index), event.getY(index))
             } else if (erasePage >= 0) {
                 eraseTo(event.getX(index), event.getY(index))
@@ -323,7 +358,15 @@ class InkCanvasView(context: Context, private val listener: CanvasListener) :
     private fun onPointerUp(event: MotionEvent) {
         val index = event.actionIndex
         val pointerId = event.getPointerId(index)
+        val lastFinger = stylusPointerId == NO_POINTER && event.actionMasked == MotionEvent.ACTION_UP
+        if (drag != Drag.NONE && (pointerId == stylusPointerId || lastFinger)) {
+            endDrag()
+            stylusPointerId = NO_POINTER
+            lastFingerCount = 0
+            return
+        }
         if (pointerId == stylusPointerId) {
+            cancelHold()
             val canceled = event.flags and MotionEvent.FLAG_CANCELED != 0 // palm detected by the system
             val id = strokeId
             when {
@@ -577,8 +620,156 @@ class InkCanvasView(context: Context, private val listener: CanvasListener) :
         val layout = documentView.documentLayout()
         val pageIndex = layout.pageIndexAt(world[1])
         val page = doc.pages.getOrNull(pageIndex) ?: return
+        val x = world[0]
+        val y = world[1] - layout.pageTop(pageIndex)
+        if (listener.onLongPress(page.id, x, y)) {
+            performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+            startDrag(Drag.END_HANDLE, x, y) // keep the finger down and slide to select more words
+            return
+        }
+        val typed = documentView.wordAt(pageIndex, x, y) ?: return
         performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-        listener.onLongPress(page.id, world[0], world[1] - layout.pageTop(pageIndex))
+        reportWord(typed, pageIndex)
+    }
+
+    // --- Pen held still on a word: selects it ---
+
+    private val holdCheck = Runnable { startHoldRing() }
+    private var holdAnimator: ValueAnimator? = null
+
+    /** The pen stayed still for a moment: if a word is under it, a ring fills up and, when full, the word is selected. */
+    private fun startHoldRing() {
+        if (strokeId == null) return
+        val doc = document ?: return
+        val world = toWorld(penDownX, penDownY)
+        val layout = documentView.documentLayout()
+        val pageIndex = layout.pageIndexAt(world[1])
+        val page = doc.pages.getOrNull(pageIndex) ?: return
+        val x = world[0]
+        val y = world[1] - layout.pageTop(pageIndex)
+        val typed = documentView.wordAt(pageIndex, x, y, exact = true)
+        if (typed == null && !listener.hasWordAt(page.id, x, y)) return
+        var canceled = false
+        holdAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = HOLD_MS - HOLD_RING_DELAY_MS
+            addUpdateListener { documentView.pressRing = PressRing(page.id, x, y, it.animatedFraction) }
+            doOnCancel { canceled = true }
+            doOnEnd {
+                documentView.pressRing = null
+                if (!canceled) penHeld(pageIndex, x, y, typed)
+            }
+            start()
+        }
+    }
+
+    private fun cancelHold() {
+        removeCallbacks(holdCheck)
+        holdAnimator?.cancel()
+        holdAnimator = null
+        documentView.pressRing = null
+    }
+
+    /** The dot under the pen is dropped; a typed word opens its bar, a handwritten one is selected (slide to extend). */
+    private fun penHeld(pageIndex: Int, x: Float, y: Float, typed: WordHit?) {
+        holdAnimator = null
+        val id = strokeId ?: return
+        val page = document?.pages?.getOrNull(pageIndex) ?: return
+        inProgress.cancelStroke(id)
+        strokeId = null
+        clearWet()
+        performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+        when {
+            typed != null -> reportWord(typed, pageIndex)
+            listener.onLongPress(page.id, x, y) -> startDrag(Drag.END_HANDLE, x, y)
+        }
+    }
+
+    // --- Selection: handles and moving ---
+
+    private enum class Drag { NONE, START_HANDLE, END_HANDLE, MOVE }
+
+    private var drag = Drag.NONE
+    private var dragFromX = 0f
+    private var dragFromY = 0f
+    private var selection: SelectionBox? = null
+    private var reportedSelection: RectF? = null
+    private val handleTouchPx = HANDLE_TOUCH_DP * resources.displayMetrics.density
+
+    /** A pen or finger down on the selection: on a handle it drags that handle, inside it moves the selection. */
+    private fun beginSelectionDrag(x: Float, y: Float): Boolean {
+        val box = selection?.takeIf { pageIndexOf(it.pageId) == currentPage } ?: return false
+        val words = box.words
+        val kind = when {
+            words != null && nearScreen(x, y, words.first().minX, words.first().minY) -> Drag.START_HANDLE
+            words != null && nearScreen(x, y, words.last().maxX, words.last().maxY) -> Drag.END_HANDLE
+            screenRect(box).apply { inset(-handleTouchPx / 2, -handleTouchPx / 2) }.contains(x, y) -> Drag.MOVE
+            else -> return false
+        }
+        val page = toPage(x, y)
+        startDrag(kind, page[0], page[1])
+        return true
+    }
+
+    private fun startDrag(kind: Drag, pageX: Float, pageY: Float) {
+        drag = kind
+        dragFromX = pageX
+        dragFromY = pageY
+    }
+
+    private fun dragTo(x: Float, y: Float) {
+        val page = toPage(x, y)
+        when (drag) {
+            Drag.START_HANDLE, Drag.END_HANDLE -> listener.onSelectionHandle(drag == Drag.START_HANDLE, page[0], page[1])
+            Drag.MOVE -> {
+                documentView.selectionOffset = (page[0] - dragFromX) to (page[1] - dragFromY)
+                reportSelectionScreen()
+            }
+            Drag.NONE -> Unit
+        }
+    }
+
+    /** A move shorter than the touch slop is no move. The offset stays until the moved selection is rendered. */
+    private fun endDrag() {
+        when (drag) {
+            Drag.START_HANDLE, Drag.END_HANDLE -> listener.onSelectionHandleEnd()
+            Drag.MOVE -> {
+                val (dx, dy) = documentView.selectionOffset ?: (0f to 0f)
+                if (hypot(dx, dy) * documentView.scale() > touchSlop) listener.onSelectionMoved(dx, dy) else documentView.selectionOffset = null
+            }
+            Drag.NONE -> Unit
+        }
+        drag = Drag.NONE
+    }
+
+    /** Tells the host where the selection is on screen (px), so its action bar can sit right under it. */
+    private fun reportSelectionScreen() {
+        val rect = selection?.takeIf { pageIndexOf(it.pageId) == currentPage }?.let(::screenRect)
+        if (rect == reportedSelection) return
+        reportedSelection = rect
+        listener.onSelectionScreen(rect)
+    }
+
+    private fun screenRect(box: SelectionBox): RectF {
+        val (dx, dy) = documentView.selectionOffset ?: (0f to 0f)
+        val topLeft = toScreen(box.bounds.minX + dx, box.bounds.minY + dy)
+        val bottomRight = toScreen(box.bounds.maxX + dx, box.bounds.maxY + dy)
+        return RectF(topLeft[0], topLeft[1], bottomRight[0], bottomRight[1])
+    }
+
+    private fun nearScreen(x: Float, y: Float, pageX: Float, pageY: Float): Boolean =
+        toScreen(pageX, pageY).let { hypot(it[0] - x, it[1] - y) <= handleTouchPx }
+
+    private fun pageIndexOf(id: PageId): Int = document?.pages?.indexOfFirst { it.id == id } ?: -1
+
+    /** A screen point in the coordinates of the page in view. */
+    private fun toPage(x: Float, y: Float): FloatArray =
+        toWorld(x, y).also { it[1] -= documentView.documentLayout().pageTop(currentPage) }
+
+    /** A point of the page in view, on screen (px). */
+    private fun toScreen(pageX: Float, pageY: Float): FloatArray {
+        val s = documentView.scale()
+        val camera = documentView.camera
+        return floatArrayOf((pageX - camera.left) * s, (documentView.documentLayout().pageTop(currentPage) + pageY - camera.top) * s)
     }
 
     private fun onTap(x: Float, y: Float, exact: Boolean = false) {
@@ -702,6 +893,7 @@ class InkCanvasView(context: Context, private val listener: CanvasListener) :
         documentView.camera = clamped
         listener.onCameraChanged(clamped)
         reportVisiblePage()
+        reportSelectionScreen()
     }
 
     private fun reportVisiblePage() {
@@ -765,6 +957,12 @@ class InkCanvasView(context: Context, private val listener: CanvasListener) :
     }
 
     private fun cancelStylusGesture() {
+        cancelHold()
+        if (drag != Drag.NONE) {
+            if (drag != Drag.MOVE) listener.onSelectionHandleEnd()
+            documentView.selectionOffset = null
+            drag = Drag.NONE
+        }
         strokeId?.let { inProgress.cancelStroke(it) }
         if (erasePage >= 0) listener.onEraseEnd()
         strokeId = null
@@ -814,6 +1012,11 @@ class InkCanvasView(context: Context, private val listener: CanvasListener) :
         /** The area-eraser preview is recomputed every this many loop points (it tests every stroke inside). */
         const val AREA_PREVIEW_EVERY = 8
         const val TAP_TIMEOUT_MS = 300L
+        /** Pen held still this long on a word selects it; the ring appears after [HOLD_RING_DELAY_MS]. */
+        const val HOLD_MS = 550L
+        const val HOLD_RING_DELAY_MS = 200L
+        /** Touch radius of a selection handle. */
+        const val HANDLE_TOUCH_DP = 28f
         const val WRITING_PAUSE_MS = 1_200L
 
         /**

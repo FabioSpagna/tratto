@@ -62,8 +62,8 @@ internal fun DoubtMenuBar(
     }
 }
 
-/** Places the bar just below [anchor] (view px), kept inside the window. */
-private fun Modifier.below(anchor: Offset) = layout { measurable, constraints ->
+/** Places a bar just below [anchor] (view px), kept inside the window. */
+internal fun Modifier.below(anchor: Offset) = layout { measurable, constraints ->
     val bar = measurable.measure(constraints.copy(minWidth = 0, minHeight = 0))
     val gap = 8.dp.roundToPx()
     val x = anchor.x.roundToInt().coerceIn(0, (constraints.maxWidth - bar.width).coerceAtLeast(0))

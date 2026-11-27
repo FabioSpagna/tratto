@@ -56,6 +56,7 @@ fun EditorScreen(
     val anchors = remember { mutableStateMapOf<ToolbarPanel, Float>() }
     var editScreen by remember { mutableStateOf<TextBoxScreen?>(null) }
     var doubtAnchor by remember { mutableStateOf(Offset.Zero) }
+    var selectionAnchor by remember { mutableStateOf<Offset?>(null) }
     val pageActions = remember(viewModel) {
         object : PageActions {
             override fun setBackground(background: PageBackground) = viewModel.setBackground(visiblePage, background)
@@ -122,6 +123,7 @@ fun EditorScreen(
             focusBounds = focusBounds,
             onTextBoxScreen = { editScreen = it },
             onDoubtScreen = { doubtAnchor = it },
+            onSelectionScreen = { rect -> selectionAnchor = rect?.let { Offset(it.left, it.bottom) } },
             onCameraMoved = {
                 viewModel.dismissDoubt()
                 viewModel.finishTextEditing()
@@ -164,13 +166,15 @@ fun EditorScreen(
                 modifier = Modifier.padding(top = 4.dp).panelUnder(anchors[panel] ?: 0f),
             )
         }
-        if (state.selection != null) {
+        val anchor = selectionAnchor
+        if (state.selection != null && anchor != null) {
+            // Right under the selection (above it when there is no room), never under the hand far away.
             SelectionBar(
                 recognizing = state.recognizing,
                 onConvert = viewModel::convertSelection,
                 onDelete = viewModel::deleteSelection,
                 onCancel = viewModel::clearSelection,
-                modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 24.dp),
+                modifier = Modifier.below(anchor),
             )
         }
         state.erased?.let { notice ->

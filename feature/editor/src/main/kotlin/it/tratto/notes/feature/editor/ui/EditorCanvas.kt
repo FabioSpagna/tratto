@@ -1,5 +1,6 @@
 package it.tratto.notes.feature.editor.ui
 
+import android.graphics.RectF
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -46,12 +47,14 @@ internal fun EditorCanvas(
     onTextBoxScreen: (TextBoxScreen) -> Unit = {},
     onDoubtScreen: (Offset) -> Unit = {},
     onCameraMoved: () -> Unit = {},
+    onSelectionScreen: (RectF?) -> Unit = {},
 ) {
     var focused by remember { mutableStateOf(false) }
     val currentOnVisiblePageChanged by rememberUpdatedState(onVisiblePageChanged)
     val currentOnTextBoxScreen by rememberUpdatedState(onTextBoxScreen)
     val currentOnDoubtScreen by rememberUpdatedState(onDoubtScreen)
     val currentOnCameraMoved by rememberUpdatedState(onCameraMoved)
+    val currentOnSelectionScreen by rememberUpdatedState(onSelectionScreen)
     val listener = remember(viewModel) {
         object : CanvasListener {
             override fun onStrokeFinished(stroke: Stroke) = viewModel.addStroke(stroke)
@@ -79,7 +82,12 @@ internal fun EditorCanvas(
                 viewModel.eraseWords(pageId, strokeIds, pieces)
             override fun onEmptyTap() = viewModel.onEmptyTap()
             override fun onPageTouched() = viewModel.dismissDoubt()
+            override fun hasWordAt(pageId: PageId, x: Float, y: Float) = viewModel.hasWordAt(pageId, x, y)
             override fun onLongPress(pageId: PageId, x: Float, y: Float) = viewModel.onLongPress(pageId, x, y)
+            override fun onSelectionHandle(start: Boolean, x: Float, y: Float) = viewModel.dragSelectionHandle(start, x, y)
+            override fun onSelectionHandleEnd() = viewModel.endHandleDrag()
+            override fun onSelectionMoved(dx: Float, dy: Float) = viewModel.moveSelection(dx, dy)
+            override fun onSelectionScreen(rect: RectF?) = currentOnSelectionScreen(rect)
         }
     }
     val tokens = TrattoTheme.colors
@@ -115,7 +123,7 @@ internal fun EditorCanvas(
         modifier = Modifier.fillMaxSize(),
         factory = { context -> InkCanvasView(context, listener).also { it.camera = viewModel.camera } },
         update = { view ->
-            view.render(state.document, pen, colors, state.selection?.let { SelectionBox(it.pageId, it.bounds) }, state.editingTextBox?.id,
+            view.render(state.document, pen, colors, state.selection?.let { SelectionBox(it.pageId, it.bounds, it.strokeIds, it.words?.areas) }, state.editingTextBox?.id,
                 state.livePreview?.let { LivePreviewText(it.pageId, it.bounds, it.text) },
             )
             if (!focused && focusPage >= 0 && focusBounds != null && state.document.pages.size > focusPage) {

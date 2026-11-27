@@ -28,6 +28,7 @@ import it.tratto.notes.core.model.Page
 import it.tratto.notes.core.model.PageBackground
 import it.tratto.notes.core.model.PageId
 import it.tratto.notes.core.model.Stroke
+import it.tratto.notes.core.model.StrokePoints
 import it.tratto.notes.core.model.ToolType
 import it.tratto.notes.core.model.Words
 import it.tratto.notes.feature.editor.document.Camera
@@ -123,8 +124,11 @@ data class ShareRequest(val path: String, val mimeType: String)
 /** Short notices shown to the user (localized in the UI). */
 enum class EditorMessage { NOTHING_RECOGNIZED, EXPORT_FAILED }
 
-/** Strokes selected with the lasso on one page. */
-data class Selection(val pageId: PageId, val strokeIds: Set<StrokeId>, val bounds: Bounds)
+/** Strokes selected on one page: with the lasso, or whole words with a long press ([words] then set). */
+data class Selection(val pageId: PageId, val strokeIds: Set<StrokeId>, val bounds: Bounds, val words: WordRange? = null)
+
+/** Selected handwritten words [first]..[last] in the page's reading order, with each word's area (handles at the ends). */
+data class WordRange(val first: Int, val last: Int, val areas: List<Bounds>)
 
 /**
  * Editor state holder. Every change is applied in memory first (instant feedback) and then queued for storage
@@ -159,6 +163,9 @@ class EditorViewModel @AssistedInject constructor(
     private val history = UndoHistory()
     private var eraseSession: EraseSession? = null
     private var noticeCount = 0L
+    /** The fixed end of a selection while one of its handles is dragged. */
+    private var dragAnchor: Int? = null
+    private var wordCache: Pair<List<Stroke>, List<Pair<Int, List<Stroke>>>>? = null
 
     private val _state = MutableStateFlow(EditorUiState())
     val state: StateFlow<EditorUiState> = _state.asStateFlow()
@@ -235,14 +242,83 @@ class EditorViewModel @AssistedInject constructor(
         undo()
     }
 
-    /** Selects the handwritten line under a long-pressed point (typed text is edited with a simple tap). */
-    fun onLongPress(pageId: PageId, x: Float, y: Float) {
-        val doc = _state.value.document
-        val line = SelectionGeometry.groupIntoLines(doc.strokesOf(pageId)).firstOrNull { strokes ->
-            SelectionGeometry.boundsOf(strokes).inflate(LONG_PRESS_SLOP).let { b -> x in b.minX..b.maxX && y in b.minY..b.maxY }
-        } ?: return
-        _state.update { it.copy(selection = Selection(pageId, line.mapTo(HashSet()) { s -> s.id }, SelectionGeometry.boundsOf(line))) }
+    // --- Word selection (long press, handles, moving) ---
+
+    /** True when a long press at this page point would select a handwritten word. */
+    fun hasWordAt(pageId: PageId, x: Float, y: Float): Boolean = wordIndexAt(pageId, x, y) >= 0
+
+    /** Selects the handwritten word under a long-pressed point (pen held still or finger); false if there is none. */
+    fun onLongPress(pageId: PageId, x: Float, y: Float): Boolean {
+        val index = wordIndexAt(pageId, x, y)
+        if (index < 0) return false
+        dismissDoubt()
+        selectWords(pageId, index, index)
+        return true
     }
+
+    /**
+     * A selection handle (or the pen right after a long press) dragged to a page point: the selection runs from the
+     * fixed end to the word nearest the point, across lines.
+     */
+    fun dragSelectionHandle(start: Boolean, x: Float, y: Float) {
+        val selection = _state.value.selection ?: return
+        val range = selection.words ?: return
+        val anchor = dragAnchor ?: (if (start) range.last else range.first).also { dragAnchor = it }
+        val index = nearestWord(selection.pageId, x, y).takeIf { it >= 0 } ?: return
+        selectWords(selection.pageId, minOf(anchor, index), maxOf(anchor, index))
+    }
+
+    fun endHandleDrag() {
+        dragAnchor = null
+    }
+
+    /** Moves the selected strokes by ([dx], [dy]) page units: new strokes in place of the old ones, one undoable edit. */
+    fun moveSelection(dx: Float, dy: Float) {
+        val selection = _state.value.selection ?: return
+        val old = _state.value.document.strokesOf(selection.pageId).filter { it.id in selection.strokeIds }
+        if (old.isEmpty()) return
+        val moved = old.map { it.copy(id = StrokeId.new(), points = it.points.translated(dx, dy), createdAtMillis = clock()) }
+        val edit = Edit(selection.pageId, old, moved)
+        history.record(edit)
+        applyAndSave(edit)
+        val b = selection.bounds
+        _state.update { it.copy(selection = Selection(selection.pageId, moved.mapTo(HashSet()) { s -> s.id }, Bounds(b.minX + dx, b.minY + dy, b.maxX + dx, b.maxY + dy))) }
+    }
+
+    private fun selectWords(pageId: PageId, first: Int, last: Int) {
+        val words = pageWords(pageId).subList(first, last + 1).map { it.second }
+        val strokes = words.flatten()
+        val range = WordRange(first, last, words.map(SelectionGeometry::boundsOf))
+        _state.update { it.copy(selection = Selection(pageId, strokes.mapTo(HashSet()) { s -> s.id }, SelectionGeometry.boundsOf(strokes), range)) }
+    }
+
+    private fun wordIndexAt(pageId: PageId, x: Float, y: Float): Int = pageWords(pageId).indexOfFirst { (_, word) ->
+        SelectionGeometry.boundsOf(word).inflate(LONG_PRESS_SLOP).let { b -> x in b.minX..b.maxX && y in b.minY..b.maxY }
+    }
+
+    /** The word nearest a point: on the line closest to it vertically, then the closest along that line. */
+    private fun nearestWord(pageId: PageId, x: Float, y: Float): Int {
+        val words = pageWords(pageId)
+        if (words.isEmpty()) return -1
+        fun distance(from: Float, to: Float, value: Float) = if (value < from) from - value else if (value > to) value - to else 0f
+        val lineBounds = words.groupBy({ it.first }, { SelectionGeometry.boundsOf(it.second) })
+        val line = lineBounds.minBy { (_, b) -> distance(b.minOf { it.minY }, b.maxOf { it.maxY }, y) }.key
+        return words.indices.filter { words[it].first == line }
+            .minBy { SelectionGeometry.boundsOf(words[it].second).let { b -> distance(b.minX, b.maxX, x) } }
+    }
+
+    /** Handwritten words of a page in reading order, each with its line number; kept while the page is unchanged. */
+    private fun pageWords(pageId: PageId): List<Pair<Int, List<Stroke>>> {
+        val strokes = _state.value.document.strokesOf(pageId)
+        wordCache?.takeIf { it.first === strokes }?.let { return it.second }
+        val words = SelectionGeometry.groupIntoLines(strokes.filter { it.tool != ToolType.HIGHLIGHTER })
+            .flatMapIndexed { line, lineStrokes -> SelectionGeometry.groupIntoWords(lineStrokes).map { line to it } }
+        wordCache = strokes to words
+        return words
+    }
+
+    private fun StrokePoints.translated(dx: Float, dy: Float) =
+        StrokePoints(FloatArray(size) { xs[it] + dx }, FloatArray(size) { ys[it] + dy }, timesMillis, pressures, tilts, orientations)
 
     private fun boxBounds(box: TextBox): Bounds =
         Bounds(box.x, box.y, box.x + metrics.textWidth(box), box.y + metrics.height(box))
