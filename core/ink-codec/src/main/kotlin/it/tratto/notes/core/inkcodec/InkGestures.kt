@@ -48,6 +48,13 @@ object InkGestures {
         return points.xs[apex] to b.maxY
     }
 
+    /** A straight line (underline, strike-through, rule): longer than a letter stroke and nearly as long as its path. */
+    fun straightLine(points: StrokePoints): Boolean {
+        if (points.size < 2) return false
+        val chord = hypot(points.xs.last() - points.xs.first(), points.ys.last() - points.ys.first())
+        return chord >= MIN_LINE_LENGTH && straightness(points, 0, points.size - 1) >= MIN_LINE_STRAIGHTNESS
+    }
+
     /** True when [cover] (a scribble) spans most of [target]: half its width and a good part of its height. */
     fun covers(cover: Bounds, target: Bounds): Boolean {
         val width = (target.maxX - target.minX).coerceAtLeast(1f)
@@ -104,6 +111,8 @@ object InkGestures {
     private const val MIN_ZIGZAG_REVERSALS = 4
     private const val MIN_RUN_STRAIGHTNESS = 0.85f
     private const val MIN_ZIGZAG_WIDTH = 0.6f
+    private const val MIN_LINE_LENGTH = 40f
+    private const val MIN_LINE_STRAIGHTNESS = 0.95f
     private const val MIN_COVER_WIDTH = 0.5f
     private const val MIN_COVER_HEIGHT = 0.4f
     private const val MIN_CARET_POINTS = 5

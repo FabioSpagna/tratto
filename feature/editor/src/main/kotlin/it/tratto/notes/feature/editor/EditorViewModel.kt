@@ -14,6 +14,7 @@ import it.tratto.notes.core.data.AppSettings
 import it.tratto.notes.core.data.PaperTheme
 import it.tratto.notes.core.data.PenPreferences
 import it.tratto.notes.core.inkcodec.EraserCircle
+import it.tratto.notes.core.inkcodec.InkGestures
 import it.tratto.notes.core.inkcodec.SelectionGeometry
 import it.tratto.notes.core.model.Bounds
 import it.tratto.notes.core.model.StrokeId
@@ -47,6 +48,7 @@ import it.tratto.notes.core.model.Markdown
 import it.tratto.notes.feature.editor.text.ConvertedLine
 import it.tratto.notes.feature.editor.text.DrawingFilter
 import it.tratto.notes.feature.editor.text.HandwritingProfile
+import it.tratto.notes.feature.editor.text.PenCorrection
 import it.tratto.notes.feature.editor.text.TextPlacement
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -95,6 +97,19 @@ data class EditorUiState(
     val doubt: DoubtMenu? = null,
     /** What the recognizer reads in the line being written (auto-convert), shown faintly above it. */
     val livePreview: LivePreview? = null,
+)
+
+/**
+ * Handwriting over typed text waiting for the pen to pause: it replaces the words under it, or, after a caret
+ * ([caretId]), goes in at [insertion]. [area] = where more strokes still belong to it.
+ */
+private data class PendingCorrection(
+    val pageId: PageId,
+    val boxId: TextBoxId,
+    val strokeIds: List<StrokeId>,
+    val area: Bounds,
+    val insertion: PenCorrection.Insertion? = null,
+    val caretId: StrokeId? = null,
 )
 
 /** [words] just deleted by a scribble; [id] tells two notices with the same count apart. */
@@ -163,6 +178,8 @@ class EditorViewModel @AssistedInject constructor(
     private val history = UndoHistory()
     private var eraseSession: EraseSession? = null
     private var noticeCount = 0L
+    private var correction: PendingCorrection? = null
+    private var correctionJob: Job? = null
     /** The fixed end of a selection while one of its handles is dragged. */
     private var dragAnchor: Int? = null
     private var wordCache: Pair<List<Stroke>, List<Pair<Int, List<Stroke>>>>? = null
@@ -210,8 +227,82 @@ class EditorViewModel @AssistedInject constructor(
         history.record(edit)
         applyAndSave(edit)
         appendPageIfLast(stroke.pageId)
+        if (correctTyped(placed)) return
         if (_state.value.autoConvert && stroke.tool != ToolType.HIGHLIGHTER) scheduleAutoConvert(placed)
     }
+
+    // --- Correcting typed text with the pen ---
+
+    /**
+     * Handwriting over typed words waits for a pause and then replaces them; a caret drawn between two words waits for
+     * the handwriting to insert there. Returns true when [stroke] became (part of) such a correction.
+     */
+    private fun correctTyped(stroke: Stroke): Boolean {
+        if (stroke.tool == ToolType.HIGHLIGHTER || _state.value.modelState != ModelState.Ready) return false
+        val b = stroke.points.bounds()
+        correction?.let { pending ->
+            if (pending.pageId == stroke.pageId && pending.area.intersects(b)) {
+                correction = pending.copy(strokeIds = pending.strokeIds + stroke.id, area = pending.area.union(b))
+                scheduleCorrection(CORRECTION_PAUSE)
+                return true
+            }
+            flushCorrection()
+        }
+        if (InkGestures.straightLine(stroke.points)) return false // underlines and strike-throughs stay ink
+        val boxes = _state.value.document.textBoxesOf(stroke.pageId)
+        InkGestures.caret(stroke.points)?.let { (x, bottom) ->
+            val (box, insertion) = boxes.firstNotNullOfOrNull { box ->
+                PenCorrection.caretAt(box.text, metrics.words(box), x, bottom)?.let { box to it }
+            } ?: return@let
+            Log.d(TAG, "pen correction: caret in '${box.text.take(30)}' at ${insertion.index}")
+            correction = PendingCorrection(stroke.pageId, box.id, emptyList(), insertion.area, insertion, stroke.id)
+            scheduleCorrection(CARET_WAIT)
+            return true
+        }
+        val (box, under) = boxes.firstNotNullOfOrNull { box ->
+            PenCorrection.wordsUnder(b, metrics.words(box)).takeIf { it.isNotEmpty() }?.let { box to it }
+        } ?: return false
+        Log.d(TAG, "pen correction: writing over ${under.map { it.word }}")
+        correction = PendingCorrection(stroke.pageId, box.id, listOf(stroke.id), under.fold(b) { area, w -> area.union(w.bounds) })
+        scheduleCorrection(CORRECTION_PAUSE)
+        return true
+    }
+
+    private fun scheduleCorrection(wait: Long) {
+        correctionJob?.cancel()
+        correctionJob = viewModelScope.launch {
+            delay(wait)
+            flushCorrection()
+        }
+    }
+
+    private fun flushCorrection() {
+        val pending = correction ?: return
+        correction = null
+        correctionJob?.cancel()
+        viewModelScope.launch { conversion.withLock { applyCorrection(pending) } }
+    }
+
+    /** Reads the handwriting and puts it in the text, in one undoable edit; unreadable writing stays ink. */
+    private suspend fun applyCorrection(pending: PendingCorrection) {
+        val box = boxById(pending.boxId) ?: return
+        val pageStrokes = _state.value.document.strokesOf(pending.pageId)
+        val strokes = pageStrokes.filter { it.id in pending.strokeIds }
+        if (strokes.isEmpty()) return // a caret with nothing written after it stays a drawing
+        val written = recognizeLines(pending.pageId, strokes).joinToString(" ") { it.text }.trim()
+        if (written.isEmpty()) return
+        val text = pending.insertion?.let { PenCorrection.insert(box.text, it, written) }
+            ?: PenCorrection.replace(box.text, PenCorrection.wordsUnder(SelectionGeometry.boundsOf(strokes), metrics.words(box)), written)
+            ?: return
+        Log.d(TAG, "pen correction: '${box.text}' -> '$text'")
+        val caret = pageStrokes.filter { it.id == pending.caretId }
+        val fixed = box.copy(text = text, doubts = box.doubtsStillIn(text))
+        commitBoxEdit(Edit(pending.pageId, strokes + caret, emptyList(), textBoxesAdded = listOf(fixed), textBoxesRemoved = listOf(box)))
+        learnWords(box.text, text)
+    }
+
+    private fun Bounds.union(other: Bounds) =
+        Bounds(minOf(minX, other.minX), minOf(minY, other.minY), maxOf(maxX, other.maxX), maxOf(maxY, other.maxY))
 
     /**
      * A scribble over words or an area-eraser loop: the handwritten [strokeIds] and the typed [pieces] (characters
@@ -910,6 +1001,10 @@ class EditorViewModel @AssistedInject constructor(
         const val MIME_PDF = "application/pdf"
         const val MIME_TEXT = "text/plain"
         const val LONG_PRESS_SLOP = 12f
+        /** Pause after writing over typed words before it replaces them. */
+        const val CORRECTION_PAUSE = 1_500L
+        /** How long a caret waits for the words to insert. */
+        const val CARET_WAIT = 6_000L
     }
 
     @AssistedFactory
