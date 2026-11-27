@@ -114,18 +114,12 @@ class DoubtCorrectionTest {
     }
 
     @Test
-    fun twoLinesThroughATypedWord_deleteIt_oneLineDoesNot() {
+    fun straightLinesThroughTypedWords_stayInk() {
         convertedBox() // "la cosa nuova" at (10, 50), 13.2 units per character
         vm.addStroke(line(page, 45f, 107f, 62f))
-        assertEquals("la cosa nuova", vm.state.value.document.textBoxesOf(page).single().text)
-        assertEquals(1, vm.state.value.document.strokesOf(page).size) // the first line is ink for now
-
         vm.addStroke(line(page, 45f, 107f, 64f))
-        assertEquals("la nuova", vm.state.value.document.textBoxesOf(page).single().text)
-        assertTrue(vm.state.value.document.strokesOf(page).isEmpty())
-
-        vm.undo()
         assertEquals("la cosa nuova", vm.state.value.document.textBoxesOf(page).single().text)
+        assertEquals(2, vm.state.value.document.strokesOf(page).size)
     }
 
     @Test

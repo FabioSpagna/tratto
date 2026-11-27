@@ -75,4 +75,11 @@
     <string name="doubt_keep">OK</string>
     <string name="doubt_edit">Edit</string>
     <string name="doubt_handwriting">Back to ink</string>
+    <!-- Notice after a scribble deleted words -->
+    <plurals name="erased_words">
+        <item quantity="one">%d word deleted</item>
+        <item quantity="other">%d words deleted</item>
+    </plurals>
+    <string name="eraser_word">Whole word</string>
+    <string name="eraser_area">Area</string>
 </resources>

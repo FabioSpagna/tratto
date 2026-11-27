@@ -9,8 +9,8 @@
     <string name="action_back">Back</string>
     <string name="settings_auto_convert">Automatic handwriting to text</string>
     <string name="settings_auto_convert_hint">A moment after you stop writing, the handwriting becomes corrected text. Undo brings it back.</string>
-    <string name="settings_strike">Strike through to delete</string>
-    <string name="settings_strike_hint">A straight line drawn through words deletes them. Underlines are kept.</string>
+    <string name="settings_strike">Scribble to delete</string>
+    <string name="settings_strike_hint">A zig-zag over words deletes them. Straight lines, underlines and strike-throughs stay ink.</string>
     <string name="info_title">Privacy and information</string>
     <string name="info_data_title">Your data</string>
     <string name="info_data_local">Notebooks, handwriting and text stay on this tablet. No account, no servers of ours, no analytics. Android cloud backup is turned off for Tratto.</string>

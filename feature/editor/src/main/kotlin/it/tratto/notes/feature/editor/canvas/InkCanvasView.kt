@@ -24,7 +24,11 @@ import it.tratto.notes.core.model.Bounds
 import it.tratto.notes.core.model.PageId
 import it.tratto.notes.core.model.Stroke
 import it.tratto.notes.core.model.StrokeId
+import it.tratto.notes.core.inkcodec.InkGestures
 import it.tratto.notes.core.inkcodec.SelectionGeometry
+import it.tratto.notes.core.model.StrokePoints
+import it.tratto.notes.feature.editor.document.ScribbleErase
+import it.tratto.notes.feature.editor.document.ScribbleTargets
 import it.tratto.notes.core.model.TextBoxId
 import it.tratto.notes.core.model.ToolType
 import it.tratto.notes.feature.editor.document.Camera
@@ -56,6 +60,9 @@ interface CanvasListener {
      */
     fun onWordTapped(id: TextBoxId, word: String, occurrence: Int, screenX: Float, screenY: Float, screen: TextBoxScreen)
 
+    /** A scribble over words: erase these handwritten strokes and typed pieces (characters as shown, per box). */
+    fun onScribbleErase(pageId: PageId, strokeIds: Set<StrokeId>, pieces: Map<TextBoxId, List<IntRange>>)
+
     /** The eraser went over a piece of a text box (word, number, sign): [shown] = its characters as shown. */
     fun onErasePiece(id: TextBoxId, shown: IntRange)
 
@@ -75,7 +82,14 @@ enum class PenMode { DRAW, ERASE, LASSO }
 data class TextBoxScreen(val left: Float, val top: Float, val width: Float, val scale: Float)
 
 /** What the stylus does right now. */
-data class PenSettings(val type: ToolType, val colorArgb: Int, val size: Float, val mode: PenMode)
+data class PenSettings(
+    val type: ToolType,
+    val colorArgb: Int,
+    val size: Float,
+    val mode: PenMode,
+    /** A scribble over words erases them (settings). */
+    val scribbleErase: Boolean = true,
+)
 
 /**
  * Writing surface. Only stylus pointers write or erase (palm rejection: fingers and palms never leave marks);
@@ -121,6 +135,11 @@ class InkCanvasView(context: Context, private val listener: CanvasListener) :
     private var penOverText = false
     /** When the pen last left the screen after writing: taps right after are "i" dots and accents, not selections. */
     private var lastPenUpTime = 0L
+
+    // The wet stroke in page coordinates, to show live what a scribble will erase
+    private var wetPage = -1
+    private val wetXs = ArrayList<Float>()
+    private val wetYs = ArrayList<Float>()
 
     // Finger tap detection (a tap opens text boxes or clears the selection)
     private var tapDownX = 0f
@@ -282,6 +301,7 @@ class InkCanvasView(context: Context, private val listener: CanvasListener) :
             if (id != null) {
                 inProgress.addToStroke(event, stylusPointerId, id, predictor.predict())
                 if (hypot(event.getX(index) - penDownX, event.getY(index) - penDownY) > touchSlop) penOverText = false
+                trackWet(event.getX(index), event.getY(index))
             } else if (erasePage >= 0) {
                 eraseTo(event.getX(index), event.getY(index))
             } else if (lassoPage >= 0) {
@@ -318,6 +338,7 @@ class InkCanvasView(context: Context, private val listener: CanvasListener) :
             strokeId = null
             erasePage = -1
             clearLasso()
+            clearWet()
             stylusPointerId = NO_POINTER
         } else if (stylusPointerId == NO_POINTER) {
             val isTap = tapCandidate && event.actionMasked == MotionEvent.ACTION_UP &&
@@ -451,6 +472,39 @@ class InkCanvasView(context: Context, private val listener: CanvasListener) :
         val brush = InkAdapter.brush(pen.type, displayColor(pen.colorArgb), pen.size)
         documentView.worldToScreenMatrix(worldToScreen).invert(screenToWorld)
         strokeId = inProgress.startStroke(event, stylusPointerId, brush, screenToWorld)
+        val x = event.getX(event.actionIndex)
+        val y = event.getY(event.actionIndex)
+        wetPage = documentView.documentLayout().pageIndexAt(toWorld(x, y)[1])
+        wetXs.clear()
+        wetYs.clear()
+        trackWet(x, y)
+    }
+
+    /** Adds a wet point and, every few points, shows which words the scribble being drawn would erase. */
+    private fun trackWet(x: Float, y: Float) {
+        if (wetPage < 0 || !pen.scribbleErase || pen.type == ToolType.HIGHLIGHTER) return
+        val world = toWorld(x, y)
+        wetXs += world[0]
+        wetYs += world[1] - documentView.documentLayout().pageTop(wetPage)
+        if (wetXs.size % PREVIEW_EVERY != 0) return
+        val page = document?.pages?.getOrNull(wetPage) ?: return
+        val points = StrokePoints(wetXs.toFloatArray(), wetYs.toFloatArray(), LongArray(wetXs.size))
+        documentView.erasePreview = scribbleTargets(points, wetPage)?.takeUnless { it.isEmpty }?.let { ErasePreview(page.id, it.areas) }
+    }
+
+    private fun clearWet() {
+        wetPage = -1
+        wetXs.clear()
+        wetYs.clear()
+        documentView.erasePreview = null
+    }
+
+    /** What a stroke shaped as a scribble would erase on the page, or null when it is not a scribble. */
+    private fun scribbleTargets(points: StrokePoints, pageIndex: Int): ScribbleTargets? {
+        val doc = document ?: return null
+        val page = doc.pages.getOrNull(pageIndex) ?: return null
+        val bounds = InkGestures.scribble(points) ?: return null
+        return ScribbleErase.targets(bounds, doc.strokesOf(page.id), documentView.piecesOn(pageIndex))
     }
 
     private fun startErase(event: MotionEvent, index: Int) {
@@ -642,13 +696,23 @@ class InkCanvasView(context: Context, private val listener: CanvasListener) :
         val doc = document
         if (doc != null) {
             strokes.values.forEach { ink -> toDomain(ink, doc)?.let { stroke ->
-                if (circledWord(stroke, doc)) return@let
+                if (scribbled(stroke, doc) || circledWord(stroke, doc)) return@let
                 documentView.prepare(stroke)
                 listener.onStrokeFinished(stroke)
             } }
         }
         documentView.invalidate()
         inProgress.removeFinishedStrokes(strokes.keys)
+    }
+
+    /** A scribble over words erases them instead of becoming ink. */
+    private fun scribbled(stroke: Stroke, doc: EditorDocument): Boolean {
+        if (!pen.scribbleErase || stroke.tool == ToolType.HIGHLIGHTER) return false
+        val pageIndex = doc.pages.indexOfFirst { it.id == stroke.pageId }
+        val targets = scribbleTargets(stroke.points, pageIndex)?.takeUnless { it.isEmpty } ?: return false
+        performHapticFeedback(HapticFeedbackConstants.CONFIRM)
+        listener.onScribbleErase(stroke.pageId, targets.strokes.mapTo(HashSet()) { it.id }, targets.pieces)
+        return true
     }
 
     /** A circle drawn around a word of the text opens that word's menu instead of becoming ink. */
@@ -683,6 +747,7 @@ class InkCanvasView(context: Context, private val listener: CanvasListener) :
         strokeId = null
         erasePage = -1
         clearLasso()
+        clearWet()
         stylusPointerId = NO_POINTER
     }
 
@@ -721,6 +786,8 @@ class InkCanvasView(context: Context, private val listener: CanvasListener) :
         /** Perspective of the turning leaf: far enough that it does not look distorted. */
         const val LEAF_CAMERA_DISTANCE = 6_000f
         const val ERASER_RADIUS_DP = 10f
+        /** The scribble preview is recomputed every this many wet points. */
+        const val PREVIEW_EVERY = 4
         const val TAP_TIMEOUT_MS = 300L
         const val WRITING_PAUSE_MS = 1_200L
 

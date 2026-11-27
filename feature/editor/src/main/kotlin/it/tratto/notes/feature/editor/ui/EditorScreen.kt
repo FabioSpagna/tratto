@@ -173,6 +173,14 @@ fun EditorScreen(
                 modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 24.dp),
             )
         }
+        state.erased?.let { notice ->
+            UndoNotice(
+                notice = notice,
+                onUndo = viewModel::undoErase,
+                onTimeout = viewModel::dismissErasedNotice,
+                modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 24.dp),
+            )
+        }
     }
     }
     }

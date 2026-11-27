@@ -41,7 +41,6 @@ import it.tratto.notes.feature.editor.tools.ToolState
 import it.tratto.notes.feature.editor.tools.restoredFrom
 import it.tratto.notes.feature.editor.tools.toPenSetup
 import it.tratto.notes.core.export.NotebookExporter
-import it.tratto.notes.core.export.PlacedWord
 import it.tratto.notes.core.export.TextBoxMetrics
 import it.tratto.notes.core.model.Markdown
 import it.tratto.notes.feature.editor.text.ConvertedLine
@@ -83,7 +82,10 @@ data class EditorUiState(
     val textSelection: IntRange? = null,
     val message: EditorMessage? = null,
     val autoConvert: Boolean = false,
-    val strikeToErase: Boolean = true,
+    /** A scribble over words deletes them. */
+    val scribbleToErase: Boolean = true,
+    /** Words a scribble just deleted: a short notice offers "Undo". */
+    val erased: ErasedNotice? = null,
     /** Sheet color only (the UI follows the system theme). */
     val paper: PaperTheme = PaperTheme.SYSTEM,
     /** A file ready to be shared with the Android share sheet. */
@@ -94,14 +96,14 @@ data class EditorUiState(
     val livePreview: LivePreview? = null,
 )
 
+/** [words] just deleted by a scribble; [id] tells two notices with the same count apart. */
+data class ErasedNotice(val words: Int, val id: Long)
+
 /** Live reading of the line being written: [bounds] = the handwriting, page units. */
 data class LivePreview(val pageId: PageId, val bounds: Bounds, val text: String)
 
 /** The end of [box] from [textStart]: the text of the handwritten line [strokes] ([bounds]), converted last. */
 private data class ConvertedTail(val pageId: PageId, val box: TextBox, val textStart: Int, val strokes: List<Stroke>, val bounds: Bounds)
-
-/** A line drawn through typed [words] (box id → word), waiting for a second one. */
-private data class FirstStrike(val pageId: PageId, val stroke: Stroke, val words: Set<Pair<TextBoxId, PlacedWord>>)
 
 /** Menu for a doubtful word: [occurrence] counts [word] in the box text; [canRestore] = its handwriting is kept. */
 data class DoubtMenu(
@@ -147,8 +149,6 @@ class EditorViewModel @AssistedInject constructor(
     private var previewJob: Job? = null
     /** The line converted last by automatic conversion: writing that continues it is read again together. */
     private var lastLine: ConvertedTail? = null
-    /** A line just drawn through typed words: a second one over the same words deletes them. */
-    private var firstStrike: FirstStrike? = null
     /** Text boxes the eraser went over in this gesture, as they were before it. */
     private val erasedBoxes = LinkedHashMap<TextBoxId, TextBox>()
     private val profile = HandwritingProfile()
@@ -158,6 +158,7 @@ class EditorViewModel @AssistedInject constructor(
     private val clock: () -> Long = System::currentTimeMillis
     private val history = UndoHistory()
     private var eraseSession: EraseSession? = null
+    private var noticeCount = 0L
 
     private val _state = MutableStateFlow(EditorUiState())
     val state: StateFlow<EditorUiState> = _state.asStateFlow()
@@ -183,7 +184,7 @@ class EditorViewModel @AssistedInject constructor(
             settings.autoConvert.collect { enabled -> _state.update { it.copy(autoConvert = enabled, livePreview = it.livePreview.takeIf { enabled }) } }
         }
         viewModelScope.launch {
-            settings.strikeToErase.collect { enabled -> _state.update { it.copy(strikeToErase = enabled) } }
+            settings.strikeToErase.collect { enabled -> _state.update { it.copy(scribbleToErase = enabled) } }
         }
         viewModelScope.launch {
             settings.paperTheme.collect { paper -> _state.update { it.copy(paper = paper) } }
@@ -197,68 +198,42 @@ class EditorViewModel @AssistedInject constructor(
     }
 
     fun addStroke(stroke: Stroke) {
-        if (strikeThrough(stroke) || doubleStrike(stroke)) return
         val placed = stroke.copy(z = _state.value.document.nextZ(stroke.pageId))
         val edit = Edit(stroke.pageId, removed = emptyList(), added = listOf(placed))
         history.record(edit)
         applyAndSave(edit)
         appendPageIfLast(stroke.pageId)
-        // A line through typed words waits for its twin: it must not be converted into an "I" meanwhile.
-        val awaitingSecondLine = firstStrike?.stroke?.id == stroke.id
-        if (_state.value.autoConvert && stroke.tool != ToolType.HIGHLIGHTER && !awaitingSecondLine) scheduleAutoConvert(placed)
+        if (_state.value.autoConvert && stroke.tool != ToolType.HIGHLIGHTER) scheduleAutoConvert(placed)
     }
 
     /**
-     * A straight line through handwritten words deletes them instead of being drawn; underlines and other strokes
-     * are kept. One undoable edit. Returns true when the stroke was a strike-through.
+     * A scribble over words: the handwritten [strokeIds] and the typed [pieces] (characters as shown, per box) go
+     * in one undoable edit, and a notice offers to undo it. The scribble itself is never drawn.
      */
-    private fun strikeThrough(stroke: Stroke): Boolean {
-        if (!_state.value.strikeToErase || stroke.tool == ToolType.HIGHLIGHTER) return false
-        val line = SelectionGeometry.strikeLine(stroke.points) ?: return false
-        val struckStrokes = _state.value.document.strokesOf(stroke.pageId).filter { SelectionGeometry.strikes(line, it.points.bounds()) }
-        if (struckStrokes.isEmpty()) return false
-        val edit = Edit(stroke.pageId, struckStrokes, emptyList())
-        history.record(edit)
-        applyAndSave(edit)
-        return true
-    }
-
-    /**
-     * Two lines through typed words ("=") delete those words. The first line is kept as ink (it may be meant as
-     * one); a second one over the same words within [DOUBLE_STRIKE_WINDOW] deletes the words and the first line,
-     * in one undoable edit. A single line never deletes typed text, so a slip cannot lose it.
-     */
-    private fun doubleStrike(stroke: Stroke): Boolean {
-        if (!_state.value.strikeToErase || stroke.tool == ToolType.HIGHLIGHTER) return false
-        val line = SelectionGeometry.strikeLine(stroke.points) ?: return false.also { firstStrike = null }
-        val struck = _state.value.document.textBoxesOf(stroke.pageId).associateWith { box ->
-            metrics.words(box).filter { SelectionGeometry.strikes(line, it.bounds) }
-        }.filterValues { it.isNotEmpty() }
-        val first = firstStrike
-        firstStrike = null
-        if (struck.isEmpty()) return false
-        val both = first?.takeIf { it.pageId == stroke.pageId && stroke.createdAtMillis - it.stroke.createdAtMillis <= DOUBLE_STRIKE_WINDOW }
-            ?.words?.intersect(struck.keyed()).orEmpty()
-        Log.d(TAG, "strike over typed words ${struck.values.flatten().map { it.word }}, second line: ${both.isNotEmpty()}")
-        if (both.isEmpty()) {
-            firstStrike = FirstStrike(stroke.pageId, stroke, struck.keyed())
-            return false
+    fun eraseScribbled(pageId: PageId, strokeIds: Set<StrokeId>, pieces: Map<TextBoxId, List<IntRange>>) {
+        val doc = _state.value.document
+        val strokes = doc.strokesOf(pageId).filter { it.id in strokeIds }
+        val boxes = doc.textBoxesOf(pageId).filter { it.id in pieces }
+        val updated = boxes.map { box ->
+            val text = pieces.getValue(box.id).sortedByDescending { it.first }.fold(box.text) { t, shown -> Markdown.removeShown(t, shown) }
+            box.copy(text = text, doubts = box.doubtsStillIn(text)).takeIf { text.isNotBlank() }
         }
-        // Only the words both lines went through.
-        val doomed = struck.mapValues { (box, words) -> words.filter { (box.id to it) in both } }.filterValues { it.isNotEmpty() }
-        val (removed, added) = doomed.map { (box, words) ->
-            val text = Words.remove(box.text, words.map { it.word to it.occurrence })
-            box to box.copy(text = text, doubts = box.doubtsStillIn(text)).takeIf { text.isNotBlank() }
-        }.let { pairs -> pairs.map { it.first } to pairs.mapNotNull { it.second } }
-        val firstLine = _state.value.document.strokesOf(stroke.pageId).filter { it.id == first!!.stroke.id }
-        val edit = Edit(stroke.pageId, firstLine, emptyList(), textBoxesAdded = added, textBoxesRemoved = removed)
+        val edit = Edit(pageId, strokes, emptyList(), textBoxesAdded = updated.filterNotNull(), textBoxesRemoved = boxes)
+        if (edit.isEmpty) return
         history.record(edit)
         applyAndSave(edit)
-        return true
+        val words = SelectionGeometry.wordsInReadingOrder(strokes).size + pieces.values.sumOf { it.size }
+        Log.d(TAG, "scribble: erased $words word(s)")
+        _state.update { it.copy(erased = ErasedNotice(words, ++noticeCount)) }
     }
 
-    private fun Map<TextBox, List<PlacedWord>>.keyed(): Set<Pair<TextBoxId, PlacedWord>> =
-        flatMapTo(HashSet()) { (box, words) -> words.map { box.id to it } }
+    fun dismissErasedNotice() = _state.update { it.copy(erased = null) }
+
+    /** "Undo" on the notice after a scribble. */
+    fun undoErase() {
+        dismissErasedNotice()
+        undo()
+    }
 
     /** Selects the handwritten line under a long-pressed point (typed text is edited with a simple tap). */
     fun onLongPress(pageId: PageId, x: Float, y: Float) {
@@ -849,7 +824,6 @@ class EditorViewModel @AssistedInject constructor(
         /** Share of the shorter height two pieces of writing must share vertically to be one line. */
         const val SAME_LINE_SHARE = 0.5f
         const val MAX_SUGGESTIONS = 4
-        const val DOUBLE_STRIKE_WINDOW = 4_000L
         /** Short wait after a stroke so a quick "i" dot or accent does not trigger a reading of its own. */
         const val PREVIEW_DELAY = 150L
         const val PRE_CONTEXT_CHARS = 40

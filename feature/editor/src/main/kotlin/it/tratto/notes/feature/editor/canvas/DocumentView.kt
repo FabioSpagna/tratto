@@ -8,6 +8,7 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.text.StaticLayout
 import android.text.TextPaint
+import it.tratto.notes.core.export.PlacedWord
 import it.tratto.notes.core.export.TextBoxTypesetter
 import android.view.View
 import androidx.core.content.res.ResourcesCompat
@@ -35,6 +36,8 @@ data class CanvasColors(
     val darkInk: Int,
     val darkPaper: Boolean,
     val accent: Int,
+    /** Words about to be erased are tinted with it. */
+    val danger: Int,
 )
 
 /** A word of a text box under a gesture: its box, the word, which occurrence in the box, its area (page units). */
@@ -42,6 +45,9 @@ data class WordHit(val boxId: TextBoxId, val word: String, val occurrence: Int, 
 
 /** Live reading of the line being written, drawn faintly just above its handwriting (page coordinates). */
 data class LivePreviewText(val pageId: PageId, val bounds: Bounds, val text: String)
+
+/** Areas of a page (page coordinates) that the gesture being drawn will erase. */
+data class ErasePreview(val pageId: PageId, val areas: List<Bounds>)
 
 /** The selected area of a page (page coordinates), outlined while a lasso selection is active. */
 data class SelectionBox(val pageId: PageId, val bounds: Bounds)
@@ -64,6 +70,7 @@ internal class DocumentView(context: Context) : View(context) {
     private var textColor = 0
     private val textLayouts = HashMap<TextBoxId, Pair<TextBox, StaticLayout>>()
     private val textWords = HashMap<TextBoxId, Pair<TextBox, List<WordHit>>>()
+    private val textPieces = HashMap<TextBoxId, Pair<TextBox, List<PlacedWord>>>()
     private val outlinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val previewPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
         typeface = ResourcesCompat.getFont(context, it.tratto.notes.core.designsystem.R.font.inter_variable)
@@ -92,6 +99,14 @@ internal class DocumentView(context: Context) : View(context) {
             invalidate()
         }
     private val highlightPaint = Paint()
+
+    /** Words the gesture being drawn will erase (page coordinates), tinted until the pen lifts. */
+    var erasePreview: ErasePreview? = null
+        set(value) {
+            if (field != value) invalidate()
+            field = value
+        }
+    private val erasePaint = Paint()
 
     /** Lasso being drawn, world coordinates x0, y0, x1, y1, ... */
     var lasso: List<Float>? = null
@@ -155,6 +170,12 @@ internal class DocumentView(context: Context) : View(context) {
         hits(box).firstOrNull { SelectionGeometry.contains(polygon, (it.bounds.minX + it.bounds.maxX) / 2, (it.bounds.minY + it.bounds.maxY) / 2) }
     }
 
+    /** Every written piece (words, numbers, signs) of each text box on the page, as the eraser and scribbles see them. */
+    fun piecesOn(pageIndex: Int): Map<TextBoxId, List<PlacedWord>> = boxesOn(pageIndex).associate { box ->
+        box.id to (textPieces[box.id]?.takeIf { it.first == box }?.second
+            ?: typesetter.wordsIn(layoutOf(box), box, Words.PIECE).also { textPieces[box.id] = box to it })
+    }
+
     private fun boxesOn(pageIndex: Int): List<TextBox> {
         val page = document?.pages?.getOrNull(pageIndex) ?: return emptyList()
         return document?.textBoxesOf(page.id).orEmpty().filter { it.id != editingTextBox }
@@ -183,6 +204,7 @@ internal class DocumentView(context: Context) : View(context) {
             textColor = newColors.darkInk
             textLayouts.clear()
             textWords.clear()
+            textPieces.clear()
         }
         if (newDocument !== document) {
             document = newDocument
@@ -235,6 +257,7 @@ internal class DocumentView(context: Context) : View(context) {
             canvas.withMatrix(strokeToScreen) {
                 doc.textBoxesOf(page.id).forEach { box -> if (box.id != editingTextBox) drawTextBox(this, box, s) }
                 selection?.takeIf { it.pageId == page.id }?.let { drawSelection(this, it, s, colors) }
+                erasePreview?.takeIf { it.pageId == page.id }?.let { drawErasePreview(this, it, s, colors) }
                 livePreview?.takeIf { it.pageId == page.id }?.let { drawPreview(this, it) }
                 highlight?.takeIf { it.pageId == page.id }?.let { h ->
                     highlightPaint.color = (colors.accent and 0x00FFFFFF) or 0x33000000
@@ -275,6 +298,12 @@ internal class DocumentView(context: Context) : View(context) {
         outlinePaint.strokeWidth = 1.5f / s
         outlinePaint.pathEffect = DashPathEffect(floatArrayOf(10f / s, 8f / s), 0f)
         canvas.drawRect(box.bounds.minX - pad, box.bounds.minY - pad, box.bounds.maxX + pad, box.bounds.maxY + pad, outlinePaint)
+    }
+
+    private fun drawErasePreview(canvas: Canvas, preview: ErasePreview, s: Float, colors: CanvasColors) {
+        erasePaint.color = (colors.danger and 0x00FFFFFF) or 0x30000000
+        val pad = 3f / s
+        preview.areas.forEach { b -> canvas.drawRect(b.minX - pad, b.minY - pad, b.maxX + pad, b.maxY + pad, erasePaint) }
     }
 
     private fun drawLasso(canvas: Canvas, points: List<Float>, s: Float, colors: CanvasColors) {

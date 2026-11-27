@@ -14,6 +14,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import it.tratto.notes.core.inkcodec.EraserCircle
 import it.tratto.notes.core.model.PageId
 import it.tratto.notes.core.model.Stroke
+import it.tratto.notes.core.model.StrokeId
 import it.tratto.notes.core.model.TextBoxId
 import it.tratto.notes.core.designsystem.theme.DarkTrattoColors
 import it.tratto.notes.core.designsystem.theme.LightTrattoColors
@@ -73,6 +74,8 @@ internal fun EditorCanvas(
                 viewModel.onWordTapped(id, word, occurrence)
             }
             override fun onErasePiece(id: TextBoxId, shown: IntRange) = viewModel.erasePiece(id, shown)
+            override fun onScribbleErase(pageId: PageId, strokeIds: Set<StrokeId>, pieces: Map<TextBoxId, List<IntRange>>) =
+                viewModel.eraseScribbled(pageId, strokeIds, pieces)
             override fun onEmptyTap() = viewModel.onEmptyTap()
             override fun onPageTouched() = viewModel.dismissDoubt()
             override fun onLongPress(pageId: PageId, x: Float, y: Float) = viewModel.onLongPress(pageId, x, y)
@@ -92,6 +95,7 @@ internal fun EditorCanvas(
         darkInk = sheet.ink.toArgb(),
         darkPaper = darkSheet,
         accent = sheet.accent.toArgb(),
+        danger = sheet.danger.toArgb(),
     )
     val tools = state.tools
     val pen = PenSettings(
@@ -103,6 +107,7 @@ internal fun EditorCanvas(
             EditorTool.Lasso -> PenMode.LASSO
             is EditorTool.Draw -> PenMode.DRAW
         },
+        scribbleErase = state.scribbleToErase,
     )
     AndroidView(
         modifier = Modifier.fillMaxSize(),

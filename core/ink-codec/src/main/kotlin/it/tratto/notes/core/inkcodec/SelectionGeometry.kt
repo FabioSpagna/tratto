@@ -93,36 +93,32 @@ object SelectionGeometry {
     private const val MARK_REACH = 1.2f
 
     /**
-     * A strike-through gesture: an almost straight, almost horizontal line, long enough to be deliberate.
-     * Returns its horizontal extent and height (minX, maxX, y) or null.
+     * Splits one text line (as returned by [groupIntoLines]) into words: a horizontal gap wider than a share of the
+     * line's letter height starts a new word. Marks (accents, dots) over a letter stay with its word.
      */
-    fun strikeLine(points: it.tratto.notes.core.model.StrokePoints): Triple<Float, Float, Float>? {
-        if (points.size < 2) return null
-        val dx = points.xs.last() - points.xs.first()
-        val dy = points.ys.last() - points.ys.first()
-        val chord = kotlin.math.hypot(dx, dy)
-        if (chord < MIN_STRIKE_LENGTH) return null
-        var path = 0f
-        for (i in 1 until points.size) path += kotlin.math.hypot(points.xs[i] - points.xs[i - 1], points.ys[i] - points.ys[i - 1])
-        val straight = chord / path >= MIN_STRAIGHTNESS
-        val horizontal = kotlin.math.abs(dy) <= kotlin.math.abs(dx) * MAX_SLOPE
-        if (!straight || !horizontal) return null
-        val b = points.bounds()
-        return Triple(b.minX, b.maxX, (b.minY + b.maxY) / 2)
+    fun groupIntoWords(line: List<Stroke>): List<List<Stroke>> {
+        if (line.isEmpty()) return emptyList()
+        val gap = typicalHeight(line) * WORD_GAP
+        val words = mutableListOf<MutableList<Stroke>>()
+        var wordMaxX = Float.NEGATIVE_INFINITY
+        for (stroke in line.sortedBy { it.points.bounds().minX }) {
+            val b = stroke.points.bounds()
+            if (words.isEmpty() || b.minX > wordMaxX + gap) {
+                words += mutableListOf(stroke)
+                wordMaxX = b.maxX
+            } else {
+                words.last() += stroke
+                wordMaxX = maxOf(wordMaxX, b.maxX)
+            }
+        }
+        return words
     }
 
-    /**
-     * True when the strike line crosses [target] through its middle band (not under it, so underlines survive)
-     * and covers most of its width.
-     */
-    fun strikes(line: Triple<Float, Float, Float>, target: Bounds): Boolean {
-        val (minX, maxX, y) = line
-        val height = target.maxY - target.minY
-        val inMiddle = y >= target.minY + height * BAND && y <= target.maxY - height * BAND
-        val width = (target.maxX - target.minX).coerceAtLeast(1f)
-        val covered = (minOf(maxX, target.maxX) - maxOf(minX, target.minX)) / width
-        return inMiddle && covered >= MIN_COVERAGE
-    }
+    /** Every handwritten word of [strokes] in reading order: lines top to bottom, words left to right. */
+    fun wordsInReadingOrder(strokes: List<Stroke>): List<List<Stroke>> = groupIntoLines(strokes).flatMap(::groupIntoWords)
+
+    /** Horizontal gap, in letter heights, that separates two words. */
+    private const val WORD_GAP = 0.45f
 
     /**
      * A circle gesture: a stroke that ends near where it started after going around (path much longer than the
@@ -145,12 +141,6 @@ object SelectionGeometry {
     private const val MAX_LOOP_GAP = 0.35f
     /** Share of its bounding box's perimeter the path covers: ~0.8 around an ellipse, ~0.4 for a "C". */
     private const val MIN_LOOP_PATH = 0.65f
-
-    private const val MIN_STRIKE_LENGTH = 40f
-    private const val MIN_STRAIGHTNESS = 0.92f
-    private const val MAX_SLOPE = 0.2f
-    private const val BAND = 0.2f
-    private const val MIN_COVERAGE = 0.6f
 
     fun boundsOf(strokes: List<Stroke>): Bounds {
         val all = strokes.map { it.points.bounds() }

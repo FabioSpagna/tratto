@@ -75,4 +75,12 @@
     <string name="doubt_keep">Va bene</string>
     <string name="doubt_edit">Modifica</string>
     <string name="doubt_handwriting">Torna a mano</string>
+    <!-- Avviso dopo che uno scarabocchio ha cancellato parole -->
+    <plurals name="erased_words">
+        <item quantity="one">%d parola cancellata</item>
+        <item quantity="many">%d parole cancellate</item>
+        <item quantity="other">%d parole cancellate</item>
+    </plurals>
+    <string name="eraser_word">Parola intera</string>
+    <string name="eraser_area">Area</string>
 </resources>
