@@ -7,7 +7,14 @@ import it.tratto.notes.core.data.NotebookRepository
 import it.tratto.notes.core.model.Notebook
 import it.tratto.notes.core.model.NotebookId
 import javax.inject.Inject
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import it.tratto.notes.core.export.PageThumbnails
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -19,7 +26,10 @@ val CoverColors = listOf(
 )
 
 @HiltViewModel
-class LibraryViewModel @Inject constructor(private val repository: NotebookRepository) : ViewModel() {
+class LibraryViewModel @Inject constructor(
+    private val repository: NotebookRepository,
+    private val thumbnails: PageThumbnails,
+) : ViewModel() {
 
     val notebooks: StateFlow<List<Notebook>?> =
         repository.observeNotebooks().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
@@ -29,6 +39,21 @@ class LibraryViewModel @Inject constructor(private val repository: NotebookRepos
 
     fun create(title: String, coverArgb: Int, onCreated: (NotebookId) -> Unit) = viewModelScope.launch {
         onCreated(repository.create(title.trim(), coverArgb))
+    }
+
+    /** First-page previews by notebook, filled in the background as they are rendered. */
+    private val _previews = MutableStateFlow<Map<NotebookId, ImageBitmap>>(emptyMap())
+    val previews: StateFlow<Map<NotebookId, ImageBitmap>> = _previews.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            repository.observeNotebooks().collectLatest { list ->
+                list.forEach { notebook ->
+                    val bitmap = thumbnails.firstPage(notebook.id, notebook.updatedAtMillis)
+                    _previews.update { if (bitmap == null) it - notebook.id else it + (notebook.id to bitmap.asImageBitmap()) }
+                }
+            }
+        }
     }
 
     fun rename(id: NotebookId, title: String) = launch { repository.rename(id, title.trim()) }

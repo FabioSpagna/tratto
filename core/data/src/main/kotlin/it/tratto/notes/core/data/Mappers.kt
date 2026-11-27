@@ -23,7 +23,7 @@ internal fun NotebookWithPageCount.toModel() = Notebook(
     title = notebook.title,
     coverArgb = notebook.coverArgb,
     createdAtMillis = notebook.createdAt,
-    updatedAtMillis = HybridClock.millisOf(notebook.updatedAt),
+    updatedAtMillis = HybridClock.millisOf(lastEdit),
     deletedAtMillis = notebook.deletedAt?.let(HybridClock::millisOf),
     pageCount = pageCount,
 )

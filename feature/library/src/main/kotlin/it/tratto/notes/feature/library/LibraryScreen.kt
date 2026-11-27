@@ -36,6 +36,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.foundation.Image
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -60,6 +63,7 @@ fun LibraryScreen(
     viewModel: LibraryViewModel = hiltViewModel(),
 ) {
     val notebooks by viewModel.notebooks.collectAsStateWithLifecycle()
+    val previews by viewModel.previews.collectAsStateWithLifecycle()
     var dialog by rememberSaveable { mutableStateOf<NotebookDialogMode?>(null) }
     val colors = TrattoTheme.colors
 
@@ -93,6 +97,7 @@ fun LibraryScreen(
                     items(list, key = { it.id.value }) { notebook ->
                         NotebookCard(
                             notebook = notebook,
+                            preview = previews[notebook.id],
                             onOpen = { onOpenNotebook(notebook.id.value.toString()) },
                             onRename = { dialog = NotebookDialogMode.Rename(notebook.id.value.toString(), notebook.title, notebook.coverArgb) },
                             onMove = { delta -> viewModel.move(notebook.id, delta) },
@@ -133,6 +138,7 @@ private fun EmptyLibrary() {
 @Composable
 private fun NotebookCard(
     notebook: Notebook,
+    preview: ImageBitmap?,
     onOpen: () -> Unit,
     onRename: () -> Unit,
     onMove: (Int) -> Unit,
@@ -145,6 +151,7 @@ private fun NotebookCard(
         DateFormat.getDateInstance(DateFormat.MEDIUM, locale).format(Date(notebook.updatedAtMillis))
     }
     Column {
+        // The first page when it has something on it, with a strip of the cover color on the spine; else the cover.
         Box(
             Modifier
                 .fillMaxWidth()
@@ -153,7 +160,16 @@ private fun NotebookCard(
                 .background(Color(notebook.coverArgb))
                 .border(1.dp, colors.hairline, RoundedCornerShape(4.dp))
                 .clickable(onClickLabel = stringResource(R.string.notebook_open), onClick = onOpen),
-        )
+        ) {
+            if (preview != null) {
+                Image(
+                    bitmap = preview,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize().padding(start = 6.dp),
+                )
+            }
+        }
         Row(verticalAlignment = Alignment.Top) {
             Column(Modifier.weight(1f).padding(top = 8.dp)) {
                 Text(notebook.title, style = MaterialTheme.typography.titleMedium.copy(fontFamily = MaterialTheme.typography.titleLarge.fontFamily), maxLines = 2, overflow = TextOverflow.Ellipsis)

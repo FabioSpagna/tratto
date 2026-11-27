@@ -132,4 +132,6 @@ data class PageIndexStateEntity(
 data class NotebookWithPageCount(
     @androidx.room.Embedded val notebook: NotebookEntity,
     @ColumnInfo(name = "page_count") val pageCount: Int,
+    /** Last change to anything in the notebook (HLC). */
+    @ColumnInfo(name = "last_edit") val lastEdit: Long,
 )
