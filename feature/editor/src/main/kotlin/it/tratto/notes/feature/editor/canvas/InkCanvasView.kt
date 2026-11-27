@@ -27,8 +27,8 @@ import it.tratto.notes.core.model.StrokeId
 import it.tratto.notes.core.inkcodec.InkGestures
 import it.tratto.notes.core.inkcodec.SelectionGeometry
 import it.tratto.notes.core.model.StrokePoints
-import it.tratto.notes.feature.editor.document.ScribbleErase
-import it.tratto.notes.feature.editor.document.ScribbleTargets
+import it.tratto.notes.feature.editor.document.GestureErase
+import it.tratto.notes.feature.editor.document.EraseTargets
 import it.tratto.notes.core.model.TextBoxId
 import it.tratto.notes.core.model.ToolType
 import it.tratto.notes.feature.editor.document.Camera
@@ -61,7 +61,7 @@ interface CanvasListener {
     fun onWordTapped(id: TextBoxId, word: String, occurrence: Int, screenX: Float, screenY: Float, screen: TextBoxScreen)
 
     /** A scribble over words: erase these handwritten strokes and typed pieces (characters as shown, per box). */
-    fun onScribbleErase(pageId: PageId, strokeIds: Set<StrokeId>, pieces: Map<TextBoxId, List<IntRange>>)
+    fun onEraseWords(pageId: PageId, strokeIds: Set<StrokeId>, pieces: Map<TextBoxId, List<IntRange>>)
 
     /** The eraser went over a piece of a text box (word, number, sign): [shown] = its characters as shown. */
     fun onErasePiece(id: TextBoxId, shown: IntRange)
@@ -89,6 +89,8 @@ data class PenSettings(
     val mode: PenMode,
     /** A scribble over words erases them (settings). */
     val scribbleErase: Boolean = true,
+    /** The eraser draws a loop and erases what it encloses. */
+    val eraseArea: Boolean = false,
 )
 
 /**
@@ -127,6 +129,7 @@ class InkCanvasView(context: Context, private val listener: CanvasListener) :
     private var lastEraseY = 0f
     private var lassoPage = -1
     private val lassoPoints = ArrayList<Float>()
+    private var lassoErasing = false
 
     // Pen tap on typed text: opens it for editing instead of leaving a dot
     private var penDownX = 0f
@@ -271,8 +274,9 @@ class InkCanvasView(context: Context, private val listener: CanvasListener) :
             stylusPointerId = event.getPointerId(index)
             requestUnbufferedDispatch(event)
             when {
+                (pen.mode == PenMode.ERASE || event.isEraserInput(index)) && pen.eraseArea -> startLasso(event, index, erasing = true)
                 pen.mode == PenMode.ERASE || event.isEraserInput(index) -> startErase(event, index)
-                pen.mode == PenMode.LASSO -> startLasso(event, index)
+                pen.mode == PenMode.LASSO -> startLasso(event, index, erasing = false)
                 else -> {
                     penDownX = event.getX(index)
                     penDownY = event.getY(index)
@@ -500,11 +504,11 @@ class InkCanvasView(context: Context, private val listener: CanvasListener) :
     }
 
     /** What a stroke shaped as a scribble would erase on the page, or null when it is not a scribble. */
-    private fun scribbleTargets(points: StrokePoints, pageIndex: Int): ScribbleTargets? {
+    private fun scribbleTargets(points: StrokePoints, pageIndex: Int): EraseTargets? {
         val doc = document ?: return null
         val page = doc.pages.getOrNull(pageIndex) ?: return null
         val bounds = InkGestures.scribble(points) ?: return null
-        return ScribbleErase.targets(bounds, doc.strokesOf(page.id), documentView.piecesOn(pageIndex))
+        return GestureErase.scribble(bounds, doc.strokesOf(page.id), documentView.piecesOn(pageIndex))
     }
 
     private fun startErase(event: MotionEvent, index: Int) {
@@ -518,9 +522,12 @@ class InkCanvasView(context: Context, private val listener: CanvasListener) :
         eraseAtScreen(lastEraseX, lastEraseY)
     }
 
-    private fun startLasso(event: MotionEvent, index: Int) {
+    /** A loop: selects (lasso tool) or, [erasing] with the eraser in area mode, erases what it encloses. */
+    private fun startLasso(event: MotionEvent, index: Int, erasing: Boolean) {
         val world = toWorld(event.getX(index), event.getY(index))
         lassoPage = documentView.documentLayout().pageIndexAt(world[1])
+        lassoErasing = erasing
+        documentView.lassoErasing = erasing
         lassoPoints.clear()
         addLassoPoint(event.getX(index), event.getY(index))
     }
@@ -530,20 +537,36 @@ class InkCanvasView(context: Context, private val listener: CanvasListener) :
         lassoPoints += world[0]
         lassoPoints += world[1]
         documentView.lasso = lassoPoints
+        if (lassoErasing && lassoPoints.size % (2 * AREA_PREVIEW_EVERY) == 0) {
+            val page = document?.pages?.getOrNull(lassoPage) ?: return
+            documentView.erasePreview = areaTargets()?.takeUnless { it.isEmpty }?.let { ErasePreview(page.id, it.areas) }
+        }
+    }
+
+    /** The loop in page coordinates. */
+    private fun lassoPolygon(): FloatArray {
+        val top = documentView.documentLayout().pageTop(lassoPage)
+        return FloatArray(lassoPoints.size) { i -> if (i % 2 == 0) lassoPoints[i] else lassoPoints[i] - top }
+    }
+
+    private fun areaTargets(): EraseTargets? {
+        val page = document?.pages?.getOrNull(lassoPage) ?: return null
+        return GestureErase.area(lassoPolygon(), requireNotNull(document).strokesOf(page.id), documentView.piecesOn(lassoPage))
     }
 
     private fun finishLasso() {
         val doc = document ?: return
         val page = doc.pages.getOrNull(lassoPage) ?: return
-        val top = documentView.documentLayout().pageTop(lassoPage)
-        val polygon = FloatArray(lassoPoints.size) { i -> if (i % 2 == 0) lassoPoints[i] else lassoPoints[i] - top }
-        listener.onLasso(page.id, polygon)
+        if (!lassoErasing) return listener.onLasso(page.id, lassoPolygon())
+        val targets = areaTargets()?.takeUnless { it.isEmpty } ?: return
+        listener.onEraseWords(page.id, targets.strokes.mapTo(HashSet()) { it.id }, targets.pieces)
     }
 
     private fun clearLasso() {
         lassoPage = -1
         lassoPoints.clear()
         documentView.lasso = null
+        documentView.erasePreview = null
     }
 
     private fun onLongPressed() {
@@ -711,7 +734,7 @@ class InkCanvasView(context: Context, private val listener: CanvasListener) :
         val pageIndex = doc.pages.indexOfFirst { it.id == stroke.pageId }
         val targets = scribbleTargets(stroke.points, pageIndex)?.takeUnless { it.isEmpty } ?: return false
         performHapticFeedback(HapticFeedbackConstants.CONFIRM)
-        listener.onScribbleErase(stroke.pageId, targets.strokes.mapTo(HashSet()) { it.id }, targets.pieces)
+        listener.onEraseWords(stroke.pageId, targets.strokes.mapTo(HashSet()) { it.id }, targets.pieces)
         return true
     }
 
@@ -788,6 +811,8 @@ class InkCanvasView(context: Context, private val listener: CanvasListener) :
         const val ERASER_RADIUS_DP = 10f
         /** The scribble preview is recomputed every this many wet points. */
         const val PREVIEW_EVERY = 4
+        /** The area-eraser preview is recomputed every this many loop points (it tests every stroke inside). */
+        const val AREA_PREVIEW_EVERY = 8
         const val TAP_TIMEOUT_MS = 300L
         const val WRITING_PAUSE_MS = 1_200L
 

@@ -207,10 +207,10 @@ class EditorViewModel @AssistedInject constructor(
     }
 
     /**
-     * A scribble over words: the handwritten [strokeIds] and the typed [pieces] (characters as shown, per box) go
-     * in one undoable edit, and a notice offers to undo it. The scribble itself is never drawn.
+     * A scribble over words or an area-eraser loop: the handwritten [strokeIds] and the typed [pieces] (characters
+     * as shown, per box) go in one undoable edit, and a notice offers to undo it. The gesture itself is never drawn.
      */
-    fun eraseScribbled(pageId: PageId, strokeIds: Set<StrokeId>, pieces: Map<TextBoxId, List<IntRange>>) {
+    fun eraseWords(pageId: PageId, strokeIds: Set<StrokeId>, pieces: Map<TextBoxId, List<IntRange>>) {
         val doc = _state.value.document
         val strokes = doc.strokesOf(pageId).filter { it.id in strokeIds }
         val boxes = doc.textBoxesOf(pageId).filter { it.id in pieces }

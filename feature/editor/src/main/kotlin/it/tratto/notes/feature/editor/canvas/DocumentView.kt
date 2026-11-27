@@ -108,6 +108,9 @@ internal class DocumentView(context: Context) : View(context) {
         }
     private val erasePaint = Paint()
 
+    /** The loop being drawn erases (area eraser) instead of selecting: drawn in the danger color. */
+    var lassoErasing = false
+
     /** Lasso being drawn, world coordinates x0, y0, x1, y1, ... */
     var lasso: List<Float>? = null
         set(value) {
@@ -311,7 +314,7 @@ internal class DocumentView(context: Context) : View(context) {
         lassoPath.reset()
         lassoPath.moveTo(points[0], points[1])
         for (i in 2 until points.size step 2) lassoPath.lineTo(points[i], points[i + 1])
-        outlinePaint.color = colors.accent
+        outlinePaint.color = if (lassoErasing) colors.danger else colors.accent
         outlinePaint.strokeWidth = 1.5f / s
         outlinePaint.pathEffect = DashPathEffect(floatArrayOf(10f / s, 8f / s), 0f)
         canvas.withMatrix(worldToScreen) { drawPath(lassoPath, outlinePaint) }

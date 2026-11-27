@@ -136,6 +136,8 @@ private fun EraserPanel(mode: EraserMode, onSelect: (EraserMode) -> Unit) {
             onSelect(EraserMode.WHOLE_STROKE)
         }
         EraserOption(stringResource(R.string.eraser_partial), mode == EraserMode.PARTIAL) { onSelect(EraserMode.PARTIAL) }
+        EraserOption(stringResource(R.string.eraser_word), mode == EraserMode.WORD) { onSelect(EraserMode.WORD) }
+        EraserOption(stringResource(R.string.eraser_area), mode == EraserMode.AREA) { onSelect(EraserMode.AREA) }
     }
 }
 

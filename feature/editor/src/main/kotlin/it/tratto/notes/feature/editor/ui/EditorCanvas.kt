@@ -32,6 +32,7 @@ import it.tratto.notes.feature.editor.canvas.PenSettings
 import it.tratto.notes.feature.editor.canvas.SelectionBox
 import it.tratto.notes.feature.editor.canvas.TextBoxScreen
 import it.tratto.notes.feature.editor.document.Camera
+import it.tratto.notes.feature.editor.document.EraserMode
 import it.tratto.notes.feature.editor.tools.EditorTool
 
 /** Hosts the View-based ink canvas (front-buffered low-latency rendering needs a View). */
@@ -74,8 +75,8 @@ internal fun EditorCanvas(
                 viewModel.onWordTapped(id, word, occurrence)
             }
             override fun onErasePiece(id: TextBoxId, shown: IntRange) = viewModel.erasePiece(id, shown)
-            override fun onScribbleErase(pageId: PageId, strokeIds: Set<StrokeId>, pieces: Map<TextBoxId, List<IntRange>>) =
-                viewModel.eraseScribbled(pageId, strokeIds, pieces)
+            override fun onEraseWords(pageId: PageId, strokeIds: Set<StrokeId>, pieces: Map<TextBoxId, List<IntRange>>) =
+                viewModel.eraseWords(pageId, strokeIds, pieces)
             override fun onEmptyTap() = viewModel.onEmptyTap()
             override fun onPageTouched() = viewModel.dismissDoubt()
             override fun onLongPress(pageId: PageId, x: Float, y: Float) = viewModel.onLongPress(pageId, x, y)
@@ -108,6 +109,7 @@ internal fun EditorCanvas(
             is EditorTool.Draw -> PenMode.DRAW
         },
         scribbleErase = state.scribbleToErase,
+        eraseArea = tools.eraserMode == EraserMode.AREA,
     )
     AndroidView(
         modifier = Modifier.fillMaxSize(),

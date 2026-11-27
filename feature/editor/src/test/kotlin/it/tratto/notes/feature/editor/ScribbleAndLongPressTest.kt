@@ -29,7 +29,7 @@ class ScribbleAndLongPressTest {
         vm.convertSelection()
         val box = vm.state.value.document.textBoxesOf(page).single()
 
-        vm.eraseScribbled(page, setOf(ink.id), mapOf(box.id to listOf(0..7))) // "riunione"
+        vm.eraseWords(page, setOf(ink.id), mapOf(box.id to listOf(0..7))) // "riunione"
         assertTrue(vm.state.value.document.strokesOf(page).isEmpty())
         assertEquals("lunedì", vm.state.value.document.textBoxesOf(page).single().text)
         assertEquals(2, vm.state.value.erased?.words)
@@ -42,7 +42,7 @@ class ScribbleAndLongPressTest {
 
     @Test
     fun scribbleOverNothing_changesNothing() {
-        vm.eraseScribbled(page, emptySet(), emptyMap())
+        vm.eraseWords(page, emptySet(), emptyMap())
         assertNull(vm.state.value.erased)
         assertTrue(!vm.state.value.canUndo)
     }
