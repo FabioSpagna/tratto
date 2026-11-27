@@ -1,6 +1,9 @@
 package it.tratto.notes.feature.editor
 
 import it.tratto.notes.core.data.AppSettings
+import it.tratto.notes.core.data.DoubleTapAction
+import it.tratto.notes.core.data.PressureCurve
+import it.tratto.notes.core.data.SideButtonAction
 import it.tratto.notes.core.data.NotebookContent
 import it.tratto.notes.core.data.PaperTheme
 import it.tratto.notes.core.data.NotebookContentRepository
@@ -136,6 +139,18 @@ class FakeSettings(auto: Boolean = false) : AppSettings {
     override fun setAutoConvert(enabled: Boolean) { autoConvert.value = enabled }
     override val strikeToErase = MutableStateFlow(true)
     override fun setStrikeToErase(enabled: Boolean) { strikeToErase.value = enabled }
+    override val recognitionLanguage = MutableStateFlow("it")
+    override fun setRecognitionLanguage(tag: String) { recognitionLanguage.value = tag }
+    override val doubleTap = MutableStateFlow(DoubleTapAction.ERASER)
+    override fun setDoubleTap(action: DoubleTapAction) { doubleTap.value = action }
+    override val sideButton = MutableStateFlow(SideButtonAction.ERASER)
+    override fun setSideButton(action: SideButtonAction) { sideButton.value = action }
+    override val pressureCurve = MutableStateFlow(PressureCurve.NORMAL)
+    override fun setPressureCurve(curve: PressureCurve) { pressureCurve.value = curve }
+    override val onboardingDone = MutableStateFlow(true)
+    override fun setOnboardingDone() { onboardingDone.value = true }
+    override val recentColors = MutableStateFlow(emptyList<Int>())
+    override fun addRecentColor(argb: Int) { recentColors.value = (listOf(argb) + recentColors.value - argb).take(AppSettings.MAX_RECENT_COLORS) }
 }
 
 class FakeExporter : NotebookExporter {

@@ -117,6 +117,14 @@ internal class DocumentView(context: Context) : View(context) {
     private val selectionFill = Paint()
     private val movedToScreen = Matrix()
 
+    /** The user's pressure curve: changing it rebuilds every stroke. */
+    var pressure = PressureMapping(1f)
+        set(value) {
+            field = value
+            inkCache.clear()
+            invalidate()
+        }
+
     /** A search hit to highlight until the next tap. */
     var highlight: SelectionBox? = null
         set(value) {
@@ -245,7 +253,7 @@ internal class DocumentView(context: Context) : View(context) {
 
     /** Pre-builds a just-finished stroke so it is drawn in the same frame the wet stroke is removed. */
     fun prepare(stroke: Stroke) {
-        colors?.let { inkCache[stroke.id] = InkAdapter.toInkStroke(stroke, displayColor(stroke, it)) }
+        colors?.let { inkCache[stroke.id] = InkAdapter.toInkStroke(stroke, displayColor(stroke, it), pressure) }
     }
 
     fun documentLayout(): DocumentLayout = layout
@@ -396,7 +404,7 @@ internal class DocumentView(context: Context) : View(context) {
     }
 
     private fun draw(canvas: Canvas, stroke: Stroke, colors: CanvasColors) {
-        val ink = inkCache.getOrPut(stroke.id) { InkAdapter.toInkStroke(stroke, displayColor(stroke, colors)) }
+        val ink = inkCache.getOrPut(stroke.id) { InkAdapter.toInkStroke(stroke, displayColor(stroke, colors), pressure) }
         val offset = selectionOffset?.takeIf { stroke.id in selection?.strokeIds.orEmpty() }
         val matrix = if (offset == null) strokeToScreen else movedToScreen.apply {
             set(strokeToScreen)

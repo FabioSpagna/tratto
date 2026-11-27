@@ -14,7 +14,10 @@ import com.google.mlkit.vision.digitalink.recognition.RecognitionContext
 import com.google.mlkit.vision.digitalink.recognition.WritingArea
 import it.tratto.notes.core.inkcodec.SelectionGeometry
 import it.tratto.notes.core.model.Stroke
-import java.util.Locale
+import it.tratto.notes.core.data.AppSettings
+import it.tratto.notes.core.data.ApplicationScope
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.Dispatchers
@@ -28,20 +31,45 @@ import kotlinx.coroutines.withContext
 
 /** Google ML Kit Digital Ink (skill mlkit-recognition). Runs off the main thread; one recognizer per process. */
 @Singleton
-internal class MlKitHandwritingRecognizer @Inject constructor() : HandwritingRecognizer {
+internal class MlKitHandwritingRecognizer @Inject constructor(
+    private val settings: AppSettings,
+    @ApplicationScope scope: CoroutineScope,
+) : HandwritingRecognizer {
 
-    override val language: String = defaultLanguage()
+    /** The model of the chosen language; replaced (with its client) when the user picks another language. */
+    private class LanguageModel(val language: String) {
+        val model = runCatching { DigitalInkRecognitionModelIdentifier.fromLanguageTag(language) }.getOrNull()
+            ?.let { DigitalInkRecognitionModel.builder(it).build() }
+        var client: DigitalInkRecognizer? = null
+    }
 
-    private val identifier = runCatching { DigitalInkRecognitionModelIdentifier.fromLanguageTag(language) }.getOrNull()
-    private val model = identifier?.let { DigitalInkRecognitionModel.builder(it).build() }
+    @Volatile
+    private var current = LanguageModel(settings.recognitionLanguage.value)
+    override val language: String get() = current.language
+    private val model get() = current.model
     private val models = RemoteModelManager.getInstance()
     private val mutex = Mutex()
-    private var recognizer: DigitalInkRecognizer? = null
 
-    private val _state = MutableStateFlow<ModelState>(
-        if (model == null) ModelState.Failed(ModelState.Reason.UNSUPPORTED_LANGUAGE) else ModelState.Unknown,
-    )
+    private val _state = MutableStateFlow(initialState())
     override val modelState: StateFlow<ModelState> = _state.asStateFlow()
+
+    init {
+        scope.launch {
+            settings.recognitionLanguage.collect { tag ->
+                if (tag == current.language) return@collect
+                mutex.withLock {
+                    current.client?.close()
+                    current = LanguageModel(tag)
+                }
+                Log.d(TAG, "recognition language -> $tag")
+                _state.value = initialState()
+                checkModel()
+            }
+        }
+    }
+
+    private fun initialState(): ModelState =
+        if (model == null) ModelState.Failed(ModelState.Reason.UNSUPPORTED_LANGUAGE) else ModelState.Unknown
 
     override suspend fun checkModel() {
         val m = model ?: return
@@ -84,8 +112,10 @@ internal class MlKitHandwritingRecognizer @Inject constructor() : HandwritingRec
             .setWritingArea(WritingArea(bounds.maxX - bounds.minX, bounds.maxY - bounds.minY))
             .build()
         mutex.withLock {
-            val client = recognizer ?: DigitalInkRecognition.getClient(DigitalInkRecognizerOptions.builder(model!!).build())
-                .also { recognizer = it }
+            val lm = current
+            val m = lm.model ?: return@withLock emptyList()
+            val client = lm.client ?: DigitalInkRecognition.getClient(DigitalInkRecognizerOptions.builder(m).build())
+                .also { lm.client = it }
             val result = runCatching { client.recognize(ink, context).await() }
                 .onFailure { Log.w(TAG, "Recognition failed", it) }
                 .getOrNull()
@@ -102,9 +132,5 @@ internal class MlKitHandwritingRecognizer @Inject constructor() : HandwritingRec
     private companion object {
         const val TAG = "TrattoRecognition"
         const val PRE_CONTEXT_CHARS = 20
-        val SUPPORTED = setOf("it", "en", "fr", "de", "es", "pt")
-
-        /** The device language when supported, English otherwise (a language setting comes in phase 5). */
-        fun defaultLanguage(): String = Locale.getDefault().language.takeIf { it in SUPPORTED } ?: "en"
     }
 }

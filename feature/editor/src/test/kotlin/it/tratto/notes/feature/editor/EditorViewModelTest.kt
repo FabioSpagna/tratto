@@ -87,12 +87,27 @@ class EditorViewModelTest {
     }
 
     @Test
-    fun toggleEraser_switchesBackToLastDrawTool() {
+    fun penDoubleTap_togglesEraser_switchesBackToLastDrawTool() {
         vm.selectTool(EditorTool.Draw(ToolType.MARKER))
-        vm.toggleEraser()
+        vm.onPenDoubleTap()
         assertEquals(EditorTool.Eraser, vm.state.value.tools.tool)
-        vm.toggleEraser()
+        vm.onPenDoubleTap()
         assertEquals(EditorTool.Draw(ToolType.MARKER), vm.state.value.tools.tool)
+    }
+
+    @Test
+    fun penDoubleTap_followsTheSetting() {
+        val settings = FakeSettings()
+        val vm = newViewModel(settings = settings)
+        settings.doubleTap.value = it.tratto.notes.core.data.DoubleTapAction.LASSO
+        vm.onPenDoubleTap()
+        assertEquals(EditorTool.Lasso, vm.state.value.tools.tool)
+
+        settings.doubleTap.value = it.tratto.notes.core.data.DoubleTapAction.UNDO
+        val page = vm.state.value.document.pages[0].id
+        vm.addStroke(line(page, 0f, 100f, 10f))
+        vm.onPenDoubleTap()
+        assertTrue(vm.state.value.document.strokesOf(page).isEmpty())
     }
 
     @Test

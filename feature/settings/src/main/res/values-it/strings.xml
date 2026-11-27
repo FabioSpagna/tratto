@@ -40,4 +40,23 @@
     <string name="ai_failed_fingerprint">Il file scaricato non è quello atteso ed è stato cancellato. Riprova.</string>
     <string name="ai_unsupported_memory">Questo tablet ha meno di 8 GB di memoria: l\'AI locale non è disponibile. Il dizionario continua a correggere il testo.</string>
     <string name="ai_unsupported_processor">L\'AI locale richiede un processore ARM a 64 bit. Il dizionario continua a correggere il testo.</string>
+    <string name="settings_section_pen">Penna</string>
+    <string name="settings_double_tap">Doppio tocco sulla penna</string>
+    <string name="settings_double_tap_hint">Penne con tocco sul corpo o tasto in coda. Un altro doppio tocco torna alla penna.</string>
+    <string name="settings_side_button">Tasto laterale tenuto premuto</string>
+    <string name="settings_pressure">Pressione</string>
+    <string name="pen_eraser">Gomma</string>
+    <string name="pen_lasso">Lazo</string>
+    <string name="pen_undo">Annulla</string>
+    <string name="pen_highlighter">Evidenziatore</string>
+    <string name="pen_nothing">Niente</string>
+    <string name="pressure_soft">Morbida: tratto spesso anche con poca forza</string>
+    <string name="pressure_normal">Normale</string>
+    <string name="pressure_hard">Dura: tratto spesso solo premendo forte</string>
+    <string name="settings_section_language">Lingua</string>
+    <string name="settings_writing_language">Lingua della scrittura</string>
+    <string name="settings_writing_language_hint">Serve a leggere la tua scrittura. Il modello si scarica una volta sola, dopo la tua conferma.</string>
+    <string name="settings_app_language">Lingua dell\'app</string>
+    <string name="settings_app_language_system_only">Segue la lingua del sistema (Impostazioni › Sistema › Lingue).</string>
+    <string name="settings_language_system">Come il sistema</string>
 </resources>

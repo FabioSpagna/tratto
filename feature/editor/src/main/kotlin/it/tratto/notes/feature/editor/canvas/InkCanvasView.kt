@@ -33,6 +33,7 @@ import it.tratto.notes.feature.editor.document.GestureErase
 import it.tratto.notes.feature.editor.document.EraseTargets
 import it.tratto.notes.core.model.TextBoxId
 import it.tratto.notes.core.model.ToolType
+import it.tratto.notes.core.data.SideButtonAction
 import it.tratto.notes.feature.editor.document.Camera
 import it.tratto.notes.feature.editor.document.EditorDocument
 import kotlin.math.hypot
@@ -107,7 +108,17 @@ data class PenSettings(
     val scribbleErase: Boolean = true,
     /** The eraser draws a loop and erases what it encloses. */
     val eraseArea: Boolean = false,
+    /** What the side button held down does (settings). */
+    val sideButton: SideButtonAction = SideButtonAction.ERASER,
+    /** Color and size of the highlighter, for the side button in highlighter mode. */
+    val highlighterArgb: Int = 0,
+    val highlighterSize: Float = 0f,
+    /** Exponent of the pressure curve (settings): 1 = raw pressure. */
+    val pressureExponent: Float = 1f,
 )
+
+/** The tool a wet stroke is drawn with: remembered at pen down, used when the stroke is finished. */
+private data class WetTool(val type: ToolType, val colorArgb: Int, val size: Float)
 
 /**
  * Writing surface. Only stylus pointers write or erase (palm rejection: fingers and palms never leave marks);
@@ -154,6 +165,8 @@ class InkCanvasView(context: Context, private val listener: CanvasListener) :
     private var penOverText = false
     /** When the pen last left the screen after writing: taps right after are "i" dots and accents, not selections. */
     private var lastPenUpTime = 0L
+    private var pressure = PressureMapping(1f)
+    private val wetTools = HashMap<InProgressStrokeId, WetTool>()
 
     // The wet stroke in page coordinates, to show live what a scribble will erase
     private var wetPage = -1
@@ -224,6 +237,11 @@ class InkCanvasView(context: Context, private val listener: CanvasListener) :
         documentView.editingTextBox = editing
         documentView.livePreview = preview
         pen = newPen
+        if (newPen.pressureExponent != pressure.exponent) {
+            pressure = PressureMapping(newPen.pressureExponent)
+            documentView.pressure = pressure
+            leafView.pressure = pressure
+        }
         colors = newColors
         if (selection?.strokeIds != this.selection?.strokeIds) documentView.selectionOffset = null
         this.selection = selection
@@ -297,6 +315,8 @@ class InkCanvasView(context: Context, private val listener: CanvasListener) :
             when {
                 (pen.mode == PenMode.ERASE || event.isEraserInput(index)) && pen.eraseArea -> startLasso(event, index, erasing = true)
                 pen.mode == PenMode.ERASE || event.isEraserInput(index) -> startErase(event, index)
+                event.isSideButton() && pen.sideButton == SideButtonAction.HIGHLIGHTER ->
+                    startStroke(event, WetTool(ToolType.HIGHLIGHTER, pen.highlighterArgb, pen.highlighterSize))
                 pen.mode == PenMode.LASSO -> startLasso(event, index, erasing = false)
                 else -> {
                     penDownX = event.getX(index)
@@ -335,7 +355,12 @@ class InkCanvasView(context: Context, private val listener: CanvasListener) :
             if (index < 0) return
             val id = strokeId
             if (id != null) {
-                inProgress.addToStroke(event, stylusPointerId, id, predictor.predict())
+                val predicted = predictor.predict()
+                pressure.with(event) { curved ->
+                    val curvedPrediction = predicted?.let(pressure::curved)
+                    inProgress.addToStroke(curved, stylusPointerId, id, curvedPrediction)
+                    if (curvedPrediction !== predicted) curvedPrediction?.recycle()
+                }
                 if (hypot(event.getX(index) - penDownX, event.getY(index) - penDownY) > touchSlop) {
                     penOverText = false
                     cancelHold()
@@ -370,13 +395,13 @@ class InkCanvasView(context: Context, private val listener: CanvasListener) :
             val canceled = event.flags and MotionEvent.FLAG_CANCELED != 0 // palm detected by the system
             val id = strokeId
             when {
-                id != null && canceled -> inProgress.cancelStroke(id, event)
+                id != null && canceled -> cancelWet(id, event)
                 id != null && isPenTapOnText(event) -> {
-                    inProgress.cancelStroke(id, event)
+                    cancelWet(id, event)
                     onTap(event.getX(index), event.getY(index), exact = true)
                 }
                 id != null -> {
-                    inProgress.finishStroke(event, pointerId, id)
+                    pressure.with(event) { inProgress.finishStroke(it, pointerId, id) }
                     lastPenUpTime = event.eventTime
                 }
                 erasePage >= 0 -> listener.onEraseEnd()
@@ -515,10 +540,11 @@ class InkCanvasView(context: Context, private val listener: CanvasListener) :
     private fun isPenTapOnText(event: MotionEvent): Boolean =
         penOverText && event.eventTime - penDownTime < TAP_TIMEOUT_MS
 
-    private fun startStroke(event: MotionEvent) {
-        val brush = InkAdapter.brush(pen.type, displayColor(pen.colorArgb), pen.size)
+    private fun startStroke(event: MotionEvent, tool: WetTool = WetTool(pen.type, pen.colorArgb, pen.size)) {
+        val brush = InkAdapter.brush(tool.type, displayColor(tool.colorArgb), tool.size)
         documentView.worldToScreenMatrix(worldToScreen).invert(screenToWorld)
-        strokeId = inProgress.startStroke(event, stylusPointerId, brush, screenToWorld)
+        strokeId = pressure.with(event) { inProgress.startStroke(it, stylusPointerId, brush, screenToWorld) }
+            .also { wetTools[it] = tool }
         val x = event.getX(event.actionIndex)
         val y = event.getY(event.actionIndex)
         wetPage = documentView.documentLayout().pageIndexAt(toWorld(x, y)[1])
@@ -674,7 +700,7 @@ class InkCanvasView(context: Context, private val listener: CanvasListener) :
         holdAnimator = null
         val id = strokeId ?: return
         val page = document?.pages?.getOrNull(pageIndex) ?: return
-        inProgress.cancelStroke(id)
+        cancelWet(id)
         strokeId = null
         clearWet()
         performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
@@ -910,7 +936,7 @@ class InkCanvasView(context: Context, private val listener: CanvasListener) :
     override fun onStrokesFinished(strokes: Map<InProgressStrokeId, InkStroke>) {
         val doc = document
         if (doc != null) {
-            strokes.values.forEach { ink -> toDomain(ink, doc)?.let { stroke ->
+            strokes.forEach { (id, ink) -> toDomain(ink, wetTools.remove(id) ?: WetTool(pen.type, pen.colorArgb, pen.size), doc)?.let { stroke ->
                 if (scribbled(stroke, doc) || circledWord(stroke, doc)) return@let
                 documentView.prepare(stroke)
                 listener.onStrokeFinished(stroke)
@@ -939,7 +965,13 @@ class InkCanvasView(context: Context, private val listener: CanvasListener) :
         return true
     }
 
-    private fun toDomain(ink: InkStroke, doc: EditorDocument): Stroke? {
+    /** Drops the wet stroke [id] without keeping it. */
+    private fun cancelWet(id: InProgressStrokeId, event: MotionEvent? = null) {
+        inProgress.cancelStroke(id, event)
+        wetTools.remove(id)
+    }
+
+    private fun toDomain(ink: InkStroke, tool: WetTool, doc: EditorDocument): Stroke? {
         if (ink.inputs.size == 0) return null
         val layout = documentView.documentLayout()
         val firstY = ink.inputs.populate(0, StrokeInput()).y
@@ -948,10 +980,10 @@ class InkCanvasView(context: Context, private val listener: CanvasListener) :
         return Stroke(
             id = StrokeId.new(),
             pageId = doc.pages[pageIndex].id,
-            tool = pen.type,
-            colorArgb = pen.colorArgb,
-            size = pen.size,
-            points = InkAdapter.toPoints(ink.inputs, layout.pageTop(pageIndex)),
+            tool = tool.type,
+            colorArgb = tool.colorArgb,
+            size = tool.size,
+            points = InkAdapter.toPoints(ink.inputs, layout.pageTop(pageIndex), pressure),
             createdAtMillis = System.currentTimeMillis(),
         )
     }
@@ -963,7 +995,7 @@ class InkCanvasView(context: Context, private val listener: CanvasListener) :
             documentView.selectionOffset = null
             drag = Drag.NONE
         }
-        strokeId?.let { inProgress.cancelStroke(it) }
+        strokeId?.let { cancelWet(it) }
         if (erasePage >= 0) listener.onEraseEnd()
         strokeId = null
         erasePage = -1
@@ -985,10 +1017,12 @@ class InkCanvasView(context: Context, private val listener: CanvasListener) :
         return type == MotionEvent.TOOL_TYPE_STYLUS || type == MotionEvent.TOOL_TYPE_ERASER
     }
 
-    /** Eraser tip, or the stylus side button held while touching down (for pens without an eraser tip). */
+    /** Eraser tip, or the side button held while touching down when it is set to erase (pens without an eraser tip). */
     private fun MotionEvent.isEraserInput(index: Int): Boolean =
-        getToolType(index) == MotionEvent.TOOL_TYPE_ERASER ||
-            buttonState and (MotionEvent.BUTTON_STYLUS_PRIMARY or MotionEvent.BUTTON_STYLUS_SECONDARY) != 0
+        getToolType(index) == MotionEvent.TOOL_TYPE_ERASER || (isSideButton() && pen.sideButton == SideButtonAction.ERASER)
+
+    private fun MotionEvent.isSideButton(): Boolean =
+        buttonState and (MotionEvent.BUTTON_STYLUS_PRIMARY or MotionEvent.BUTTON_STYLUS_SECONDARY) != 0
 
     private companion object {
         const val NO_POINTER = -1

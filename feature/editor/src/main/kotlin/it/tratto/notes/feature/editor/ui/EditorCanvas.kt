@@ -16,6 +16,7 @@ import it.tratto.notes.core.inkcodec.EraserCircle
 import it.tratto.notes.core.model.PageId
 import it.tratto.notes.core.model.Stroke
 import it.tratto.notes.core.model.StrokeId
+import it.tratto.notes.core.model.ToolType
 import it.tratto.notes.core.model.TextBoxId
 import it.tratto.notes.core.designsystem.theme.DarkTrattoColors
 import it.tratto.notes.core.designsystem.theme.LightTrattoColors
@@ -66,7 +67,7 @@ internal fun EditorCanvas(
                 viewModel.camera = camera
             }
             override fun onVisiblePageChanged(index: Int, count: Int) = currentOnVisiblePageChanged(index, count)
-            override fun onPenToolSwitch() = viewModel.toggleEraser()
+            override fun onPenToolSwitch() = viewModel.onPenDoubleTap()
             override fun onLasso(pageId: PageId, polygon: FloatArray) = viewModel.onLasso(pageId, polygon)
             override fun onTextBoxTapped(id: TextBoxId, screen: TextBoxScreen) {
                 currentOnTextBoxScreen(screen)
@@ -118,6 +119,10 @@ internal fun EditorCanvas(
         },
         scribbleErase = state.scribbleToErase,
         eraseArea = tools.eraserMode == EraserMode.AREA,
+        sideButton = state.sideButton,
+        highlighterArgb = tools.settingOf(ToolType.HIGHLIGHTER).colorArgb,
+        highlighterSize = tools.sizeOf(ToolType.HIGHLIGHTER),
+        pressureExponent = state.pressureCurve.exponent,
     )
     AndroidView(
         modifier = Modifier.fillMaxSize(),

@@ -40,4 +40,25 @@
     <string name="ai_failed_fingerprint">The downloaded file is not the expected one and was deleted. Try again.</string>
     <string name="ai_unsupported_memory">This tablet has less than 8 GB of memory: the local AI is not available. The dictionary still corrects the text.</string>
     <string name="ai_unsupported_processor">The local AI needs a 64-bit ARM processor. The dictionary still corrects the text.</string>
+    <string name="settings_section_pen">Pen</string>
+    <string name="settings_double_tap">Double tap on the pen</string>
+    <string name="settings_double_tap_hint">Pens with a barrel tap or a tail button. Tap again to go back to the pen.</string>
+    <string name="settings_side_button">Side button held down</string>
+    <string name="settings_pressure">Pressure</string>
+    <string name="pen_eraser">Eraser</string>
+    <string name="pen_lasso">Lasso</string>
+    <string name="pen_undo">Undo</string>
+    <string name="pen_highlighter">Highlighter</string>
+    <string name="pen_nothing">Nothing</string>
+    <string name="pressure_soft">Soft: thick lines with a light touch</string>
+    <string name="pressure_normal">Normal</string>
+    <string name="pressure_hard">Firm: thick lines only when pressing hard</string>
+    <string name="settings_section_language">Language</string>
+    <string name="settings_writing_language">Handwriting language</string>
+    <string name="settings_writing_language_hint">Used to read your handwriting. Its model is downloaded once, after you confirm.</string>
+    <string name="settings_app_language">App language</string>
+    <string name="settings_app_language_system_only">Follows the system language (Settings › System › Languages).</string>
+    <string name="settings_language_system">Same as the system</string>
+    <string name="settings_language_it" translatable="false">Italiano</string>
+    <string name="settings_language_en" translatable="false">English</string>
 </resources>

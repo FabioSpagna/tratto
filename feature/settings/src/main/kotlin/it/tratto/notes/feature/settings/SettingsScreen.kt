@@ -49,6 +49,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dagger.hilt.android.lifecycle.HiltViewModel
 import it.tratto.notes.core.data.AppSettings
 import it.tratto.notes.core.data.PaperTheme
+import it.tratto.notes.core.data.DoubleTapAction
+import it.tratto.notes.core.data.PressureCurve
+import it.tratto.notes.core.data.RecognitionLanguages
+import it.tratto.notes.core.data.SideButtonAction
 import it.tratto.notes.core.ai.LocalAi
 import it.tratto.notes.core.designsystem.R as DesignR
 import it.tratto.notes.core.designsystem.theme.TrattoTheme
@@ -62,6 +66,37 @@ class SettingsViewModel @Inject constructor(private val settings: AppSettings, v
     fun setStrikeToErase(enabled: Boolean) = settings.setStrikeToErase(enabled)
     fun setPaperTheme(theme: PaperTheme) = settings.setPaperTheme(theme)
     fun setAutoConvert(enabled: Boolean) = settings.setAutoConvert(enabled)
+    val doubleTap = settings.doubleTap
+    fun setDoubleTap(action: DoubleTapAction) = settings.setDoubleTap(action)
+    val sideButton = settings.sideButton
+    fun setSideButton(action: SideButtonAction) = settings.setSideButton(action)
+    val pressureCurve = settings.pressureCurve
+    fun setPressureCurve(curve: PressureCurve) = settings.setPressureCurve(curve)
+    val recognitionLanguage = settings.recognitionLanguage
+    fun setRecognitionLanguage(tag: String) = settings.setRecognitionLanguage(tag)
+}
+
+private val doubleTapOptions = listOf(
+    DoubleTapAction.ERASER to R.string.pen_eraser,
+    DoubleTapAction.LASSO to R.string.pen_lasso,
+    DoubleTapAction.UNDO to R.string.pen_undo,
+    DoubleTapAction.NONE to R.string.pen_nothing,
+)
+
+private val sideButtonOptions = listOf(
+    SideButtonAction.ERASER to R.string.pen_eraser,
+    SideButtonAction.HIGHLIGHTER to R.string.pen_highlighter,
+    SideButtonAction.NONE to R.string.pen_nothing,
+)
+
+private val pressureOptions = listOf(
+    PressureCurve.SOFT to R.string.pressure_soft,
+    PressureCurve.NORMAL to R.string.pressure_normal,
+    PressureCurve.HARD to R.string.pressure_hard,
+)
+
+private val languageOptions = RecognitionLanguages.OFFERED.map { tag ->
+    tag to if (tag == "it") R.string.settings_language_it else R.string.settings_language_en
 }
 
 private val paperOptions = listOf(
@@ -75,6 +110,10 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = hiltViewMo
     val paper by viewModel.paperTheme.collectAsStateWithLifecycle()
     val autoConvert by viewModel.autoConvert.collectAsStateWithLifecycle()
     val strike by viewModel.strikeToErase.collectAsStateWithLifecycle()
+    val doubleTap by viewModel.doubleTap.collectAsStateWithLifecycle()
+    val sideButton by viewModel.sideButton.collectAsStateWithLifecycle()
+    val pressure by viewModel.pressureCurve.collectAsStateWithLifecycle()
+    val language by viewModel.recognitionLanguage.collectAsStateWithLifecycle()
     val colors = TrattoTheme.colors
     Surface(Modifier.fillMaxSize(), color = colors.paper) {
         Column(Modifier.safeDrawingPadding().verticalScroll(rememberScrollState())) {
@@ -84,31 +123,28 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = hiltViewMo
                 }
                 Text(stringResource(R.string.settings_title), style = MaterialTheme.typography.headlineSmall)
             }
-            Column(Modifier.padding(horizontal = 24.dp, vertical = 8.dp).selectableGroup()) {
-                Text(stringResource(R.string.settings_paper), style = MaterialTheme.typography.titleMedium)
-                paperOptions.forEach { (theme, label) ->
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 48.dp)
-                            .selectable(selected = paper == theme, role = Role.RadioButton, onClick = { viewModel.setPaperTheme(theme) }),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        RadioButton(
-                            selected = paper == theme,
-                            onClick = null,
-                            colors = RadioButtonDefaults.colors(selectedColor = colors.ink, unselectedColor = colors.inkMuted),
-                        )
-                        Text(stringResource(label), modifier = Modifier.padding(start = 12.dp))
-                    }
-                }
-                Text(stringResource(R.string.settings_paper_hint), style = MaterialTheme.typography.bodySmall, color = colors.inkMuted)
-            }
+            ChoiceSection(R.string.settings_paper, paperOptions, paper, viewModel::setPaperTheme, hint = R.string.settings_paper_hint)
             SwitchRow(R.string.settings_auto_convert, R.string.settings_auto_convert_hint, autoConvert, viewModel::setAutoConvert)
             SwitchRow(R.string.settings_strike, R.string.settings_strike_hint, strike, viewModel::setStrikeToErase)
+            SectionTitle(R.string.settings_section_pen)
+            ChoiceSection(R.string.settings_double_tap, doubleTapOptions, doubleTap, viewModel::setDoubleTap, hint = R.string.settings_double_tap_hint)
+            ChoiceSection(R.string.settings_side_button, sideButtonOptions, sideButton, viewModel::setSideButton)
+            ChoiceSection(R.string.settings_pressure, pressureOptions, pressure, viewModel::setPressureCurve)
+            PressurePreview(pressure)
+            SectionTitle(R.string.settings_section_language)
+            ChoiceSection(R.string.settings_writing_language, languageOptions, language, viewModel::setRecognitionLanguage, hint = R.string.settings_writing_language_hint)
+            AppLanguageSection()
             LocalAiSection(viewModel.localAi)
             InfoSection()
         }
+    }
+}
+
+@Composable
+private fun SectionTitle(title: Int) {
+    Column(Modifier.padding(start = 24.dp, end = 24.dp, top = 24.dp)) {
+        HorizontalDivider(color = TrattoTheme.colors.hairline)
+        Text(stringResource(title), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 16.dp))
     }
 }
 

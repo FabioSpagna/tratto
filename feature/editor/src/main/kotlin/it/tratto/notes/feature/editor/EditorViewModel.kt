@@ -12,6 +12,9 @@ import it.tratto.notes.core.data.NotebookContentRepository
 import it.tratto.notes.core.data.NotebookRepository
 import it.tratto.notes.core.data.AppSettings
 import it.tratto.notes.core.data.PaperTheme
+import it.tratto.notes.core.data.DoubleTapAction
+import it.tratto.notes.core.data.PressureCurve
+import it.tratto.notes.core.data.SideButtonAction
 import it.tratto.notes.core.data.PenPreferences
 import it.tratto.notes.core.inkcodec.EraserCircle
 import it.tratto.notes.core.inkcodec.InkGestures
@@ -88,6 +91,8 @@ data class EditorUiState(
     val autoConvert: Boolean = false,
     /** A scribble over words deletes them. */
     val scribbleToErase: Boolean = true,
+    val sideButton: SideButtonAction = SideButtonAction.ERASER,
+    val pressureCurve: PressureCurve = PressureCurve.NORMAL,
     /** Words a scribble just deleted: a short notice offers "Undo". */
     val erased: ErasedNotice? = null,
     /** Sheet color only (the UI follows the system theme). */
@@ -214,6 +219,15 @@ class EditorViewModel @AssistedInject constructor(
         }
         viewModelScope.launch {
             settings.paperTheme.collect { paper -> _state.update { it.copy(paper = paper) } }
+        }
+        viewModelScope.launch {
+            settings.sideButton.collect { action -> _state.update { it.copy(sideButton = action) } }
+        }
+        viewModelScope.launch {
+            settings.pressureCurve.collect { curve -> _state.update { it.copy(pressureCurve = curve) } }
+        }
+        viewModelScope.launch {
+            settings.recognitionLanguage.collect { tag -> _state.update { it.copy(recognitionLanguage = tag) } }
         }
         viewModelScope.launch {
             penPreferences.load()?.let { setup -> _state.update { it.copy(tools = it.tools.restoredFrom(setup)) } }
@@ -693,10 +707,17 @@ class EditorViewModel @AssistedInject constructor(
 
     fun selectTool(tool: EditorTool) = updateTools { it.select(tool) }
 
-    /** Pen "switch tool" gesture: eraser ↔ last drawing tool. */
-    fun toggleEraser() = updateTools { tools ->
-        val next = if (tools.tool == EditorTool.Eraser) EditorTool.Draw(tools.drawType) else EditorTool.Eraser
-        tools.select(next)
+    /** The pen's double tap, as set in the settings: eraser or lasso and back, or undo. */
+    fun onPenDoubleTap() = when (settings.doubleTap.value) {
+        DoubleTapAction.ERASER -> toggleTool(EditorTool.Eraser)
+        DoubleTapAction.LASSO -> toggleTool(EditorTool.Lasso)
+        DoubleTapAction.UNDO -> undo()
+        DoubleTapAction.NONE -> Unit
+    }
+
+    /** [tool] ↔ the last drawing tool. */
+    private fun toggleTool(tool: EditorTool) = updateTools { tools ->
+        tools.select(if (tools.tool == tool) EditorTool.Draw(tools.drawType) else tool)
     }
 
     fun selectColor(type: ToolType, argb: Int) = updateTools { it.withColor(type, argb) }
