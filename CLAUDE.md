@@ -106,11 +106,11 @@ never touch the same files; every phase goes through qa-reviewer before the user
 | 2 | Notebooks and saving | ✅ done |
 | 3 | Handwriting recognition (lasso convert, auto-convert mode, system spell checker, text boxes, indexing) | ✅ done |
 | 4 | Search and export (FTS + typed text, highlight, vector PDF, text, share) | ✅ done |
-| 5 | Polish (pen buttons, paper white/black setting with ink inversion, language setting, backup, onboarding, icon) | ⬜ |
+| 5 | Polish (pen buttons, pressure curve, paper white/black, languages, backup/restore, onboarding, color picker, library previews, gestures) | ✅ done (waiting for the user's OK to merge) |
 | 6 | Sync: SAF folder (Drive, OneDrive, Dropbox, Synology Drive) + WebDAV — starts with a provider spike | ⬜ |
 | 7 | Voice notes with local Whisper transcription, search in transcripts | ⬜ |
 
-Next steps and nicer features: **`docs/ROADMAP.md`**. Phase 5 partly done early: sheet white/black, auto-convert, strike-through delete, long-press select, WYSIWYG text editing.
+Next steps and nicer features: **`docs/ROADMAP.md`**.
 
 ## Decision log
 | Date | Decision | Why |
@@ -142,3 +142,7 @@ Next steps and nicer features: **`docs/ROADMAP.md`**. Phase 5 partly done early:
 | 2026-11-15 | Converted text is markdown in positioned paragraphs; body size fixed, headings/bold from handwriting relative to the user's usual size/pressure; auto-convert per whole line (2.5 s pause or next line) | User feedback: text sizes exaggerated, too little context; user chose positioned paragraphs over one flow per page |
 | 2026-11-15 | Toolbar moved to the top bar, colored pen icons (docs/DESIGN.md exceptions) | User request |
 | 2026-11-27 | Gestures from the design board (artifact "Gesti, selezione ed editor testo"): scribble over words deletes them (straight lines always stay ink, strike gestures removed); eraser modes whole word and area; pen/finger hold on a word selects it, handles extend, drag moves; pen corrections on typed text (write over a word, caret to insert) | User chose options A+C, B (+lasso tool), B (+alternatives bar) |
+| 2026-11-27 | Typed text sits on the ruling: rows exactly 8 mm (H1 two), baseline on the ruled line; text on lined pages is snapped (also existing boxes, saved once) | User: "il testo non segue le linee" |
+| 2026-11-27 | Handwriting languages offered: it, en (bundled dictionaries); app language via Android 13+ per-app locale (system setting on 12) | Only languages with a dictionary give good results |
+| 2026-11-27 | Backup = zip (VACUUM INTO snapshot + settings/pen/personal words + SHA-256 manifest); restore is verified, staged and swapped at next start before Room opens, previous data kept aside | Never leave the user without data; no destructive work while Room is open |
+| 2026-11-27 | Notebook "last edit" computed in the list query (max updated_at of pages, strokes, text boxes), not written on the notebook row | Writing must not look like a notebook metadata change to sync |
