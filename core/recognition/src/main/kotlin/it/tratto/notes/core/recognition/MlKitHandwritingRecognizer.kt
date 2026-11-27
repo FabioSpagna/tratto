@@ -72,15 +72,17 @@ internal class MlKitHandwritingRecognizer @Inject constructor(
         if (model == null) ModelState.Failed(ModelState.Reason.UNSUPPORTED_LANGUAGE) else ModelState.Unknown
 
     override suspend fun checkModel() {
-        val m = model ?: return
+        val lm = current
+        val m = lm.model ?: return
         val present = runCatching { models.isModelDownloaded(m).await() }.getOrDefault(false)
-        if (_state.value !is ModelState.Downloading) _state.value = if (present) ModelState.Ready else ModelState.Absent
+        if (_state.value !is ModelState.Downloading) report(lm, if (present) ModelState.Ready else ModelState.Absent)
     }
 
     override suspend fun downloadModel() {
-        val m = model ?: return
+        val lm = current
+        val m = lm.model ?: return
         _state.value = ModelState.Downloading
-        _state.value = try {
+        val result = try {
             models.download(m, DownloadConditions.Builder().build()).await()
             ModelState.Ready
         } catch (e: MlKitException) {
@@ -90,6 +92,14 @@ internal class MlKitHandwritingRecognizer @Inject constructor(
             Log.w(TAG, "Model download failed", e)
             ModelState.Failed(ModelState.Reason.NO_NETWORK)
         }
+        if (!report(lm, result)) checkModel() // the language changed meanwhile: tell the state of the new one
+    }
+
+    /** Sets the state only if [lm] is still the language in use (a result for the previous language is dropped). */
+    private fun report(lm: LanguageModel, state: ModelState): Boolean {
+        if (current !== lm) return false
+        _state.value = state
+        return true
     }
 
     override suspend fun recognize(strokes: List<Stroke>, preContext: String): String? = candidates(strokes, preContext).firstOrNull()

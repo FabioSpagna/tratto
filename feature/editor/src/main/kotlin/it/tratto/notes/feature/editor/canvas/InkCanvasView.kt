@@ -310,7 +310,12 @@ class InkCanvasView(context: Context, private val listener: CanvasListener) :
             removeCallbacks(longPress)
             stylusPointerId = event.getPointerId(index)
             requestUnbufferedDispatch(event)
-            if (beginSelectionDrag(event.getX(index), event.getY(index))) return
+            penOverText = false
+            if (drag != Drag.NONE) endDrag() // the pen takes over from a finger dragging the selection
+            if (beginSelectionDrag(event.getX(index), event.getY(index))) {
+                dragPointerId = stylusPointerId
+                return
+            }
             if (selection != null) listener.onEmptyTap() // writing elsewhere ends the selection
             when {
                 (pen.mode == PenMode.ERASE || event.isEraserInput(index)) && pen.eraseArea -> startLasso(event, index, erasing = true)
@@ -328,7 +333,9 @@ class InkCanvasView(context: Context, private val listener: CanvasListener) :
                 }
             }
         } else if (stylusPointerId == NO_POINTER) {
+            if (event.actionMasked == MotionEvent.ACTION_DOWN) tapPointerId = event.getPointerId(index)
             if (event.actionMasked == MotionEvent.ACTION_DOWN && beginSelectionDrag(event.getX(index), event.getY(index))) {
+                dragPointerId = tapPointerId
                 tapCandidate = false
                 removeCallbacks(longPress)
                 return
@@ -346,7 +353,7 @@ class InkCanvasView(context: Context, private val listener: CanvasListener) :
 
     private fun onMove(event: MotionEvent) {
         if (drag != Drag.NONE) {
-            val pointer = if (stylusPointerId != NO_POINTER) event.findPointerIndex(stylusPointerId) else 0
+            val pointer = event.findPointerIndex(dragPointerId)
             if (pointer >= 0) dragTo(event.getX(pointer), event.getY(pointer))
             return
         }
@@ -355,11 +362,16 @@ class InkCanvasView(context: Context, private val listener: CanvasListener) :
             if (index < 0) return
             val id = strokeId
             if (id != null) {
+                // The prediction is a new event owned here: recycled with its curved copy.
                 val predicted = predictor.predict()
-                pressure.with(event) { curved ->
-                    val curvedPrediction = predicted?.let(pressure::curved)
-                    inProgress.addToStroke(curved, stylusPointerId, id, curvedPrediction)
-                    if (curvedPrediction !== predicted) curvedPrediction?.recycle()
+                try {
+                    pressure.with(event) { curved ->
+                        val curvedPrediction = predicted?.let(pressure::curved)
+                        inProgress.addToStroke(curved, stylusPointerId, id, curvedPrediction)
+                        if (curvedPrediction !== predicted) curvedPrediction?.recycle()
+                    }
+                } finally {
+                    predicted?.recycle()
                 }
                 if (hypot(event.getX(index) - penDownX, event.getY(index) - penDownY) > touchSlop) {
                     penOverText = false
@@ -384,10 +396,15 @@ class InkCanvasView(context: Context, private val listener: CanvasListener) :
         val index = event.actionIndex
         val pointerId = event.getPointerId(index)
         val lastFinger = stylusPointerId == NO_POINTER && event.actionMasked == MotionEvent.ACTION_UP
-        if (drag != Drag.NONE && (pointerId == stylusPointerId || lastFinger)) {
+        if (drag != Drag.NONE && pointerId == dragPointerId) {
             endDrag()
-            stylusPointerId = NO_POINTER
-            lastFingerCount = 0
+            if (pointerId == stylusPointerId) {
+                cancelHold()
+                strokeId?.let { cancelWet(it, event) }
+                strokeId = null
+                stylusPointerId = NO_POINTER
+            }
+            if (lastFinger) lastFingerCount = 0 else resetFingerTracking(event, excludeIndex = index)
             return
         }
         if (pointerId == stylusPointerId) {
@@ -650,6 +667,7 @@ class InkCanvasView(context: Context, private val listener: CanvasListener) :
         val y = world[1] - layout.pageTop(pageIndex)
         if (listener.onLongPress(page.id, x, y)) {
             performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+            dragPointerId = tapPointerId
             startDrag(Drag.END_HANDLE, x, y) // keep the finger down and slide to select more words
             return
         }
@@ -706,7 +724,10 @@ class InkCanvasView(context: Context, private val listener: CanvasListener) :
         performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
         when {
             typed != null -> reportWord(typed, pageIndex)
-            listener.onLongPress(page.id, x, y) -> startDrag(Drag.END_HANDLE, x, y)
+            listener.onLongPress(page.id, x, y) -> {
+                dragPointerId = stylusPointerId
+                startDrag(Drag.END_HANDLE, x, y)
+            }
         }
     }
 
@@ -715,6 +736,10 @@ class InkCanvasView(context: Context, private val listener: CanvasListener) :
     private enum class Drag { NONE, START_HANDLE, END_HANDLE, MOVE }
 
     private var drag = Drag.NONE
+    /** The pointer that drags the selection (pen or one finger). */
+    private var dragPointerId = NO_POINTER
+    /** The finger that went down first, which a long press turns into a selection drag. */
+    private var tapPointerId = NO_POINTER
     private var dragFromX = 0f
     private var dragFromY = 0f
     private var selection: SelectionBox? = null

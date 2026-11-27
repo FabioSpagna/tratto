@@ -83,7 +83,8 @@ internal class FileBackupManager @Inject constructor(
             if (manifest.schema > schemaVersion()) return@withContext BackupError.TOO_NEW
             val sound = manifest.checksums.all { (name, sha) -> File(dir, name).let { it.exists() && sha256(it) == sha } }
             if (!sound || !databaseIsSound(File(dir, DB_ENTRY), manifest.schema)) return@withContext BackupError.DAMAGED
-            replaceWith(dir)
+            content.flush()
+            stage(dir, manifest)
             restartApp()
             BackupError.IO // not reached: the process ends
         } catch (e: IOException) {
@@ -104,13 +105,18 @@ internal class FileBackupManager @Inject constructor(
 
     private fun schemaVersion(): Int = database.openHelper.readableDatabase.version
 
-    /** Only the entries Tratto writes, flat, by their known names: nothing can land outside [dir]. */
+    /**
+     * Only the entries Tratto writes, flat, by their known names, each once: nothing can land outside [dir], and
+     * no more than half the free space is used.
+     */
     private fun unzipKnownEntries(zip: ZipInputStream, dir: File) {
         val allowed = setOf(MANIFEST, DB_ENTRY) + PREFERENCE_FILES.map { "$PREFS_DIR$it.xml" }
+        val limit = minOf(MAX_RESTORE_BYTES, dir.usableSpace / 2)
+        val seen = HashSet<String>()
         var total = 0L
         while (true) {
             val entry = zip.nextEntry ?: break
-            if (entry.isDirectory || entry.name !in allowed) continue
+            if (entry.isDirectory || entry.name !in allowed || !seen.add(entry.name)) continue
             val file = File(dir, entry.name).apply { parentFile?.mkdirs() }
             file.outputStream().use { out ->
                 val buffer = ByteArray(BUFFER)
@@ -118,7 +124,7 @@ internal class FileBackupManager @Inject constructor(
                     val n = zip.read(buffer)
                     if (n < 0) break
                     total += n
-                    if (total > MAX_RESTORE_BYTES) throw IOException("backup too large")
+                    if (total > limit) throw IOException("backup too large")
                     out.write(buffer, 0, n)
                 }
             }
@@ -132,19 +138,20 @@ internal class FileBackupManager @Inject constructor(
         }
     }.getOrDefault(false)
 
-    /** The current data goes aside (kept until the next restore), then the backup takes its place. */
-    private fun replaceWith(dir: File) {
-        val aside = File(context.noBackupFilesDir, BEFORE_RESTORE).apply { delete() }
-        snapshotDatabase(aside)
-        database.close()
-        context.deleteDatabase(TrattoDatabase.NAME)
-        File(dir, DB_ENTRY).copyTo(context.getDatabasePath(TrattoDatabase.NAME), overwrite = true)
-        PREFERENCE_FILES.forEach { name ->
-            val restored = File(dir, "$PREFS_DIR$name.xml")
-            val live = File(prefsDir(), "$name.xml")
-            if (restored.exists()) restored.copyTo(live, overwrite = true) else live.delete()
+    /**
+     * The verified backup (only entries the manifest vouches for) is put next to the live data, and a copy of the
+     * current notebooks aside; the swap itself happens at the next start, before anything opens the database
+     * ([PendingRestore]). Nothing live is touched while the app runs.
+     */
+    private fun stage(dir: File, manifest: BackupManifest) {
+        val staging = PendingRestore.stagingDir(context).apply { deleteRecursively(); mkdirs() }
+        snapshotDatabase(PendingRestore.asideFile(context).apply { delete() })
+        File(dir, DB_ENTRY).copyTo(File(staging, DB_ENTRY), overwrite = true)
+        PREFERENCE_FILES.map { "$PREFS_DIR$it.xml" }.filter { it in manifest.checksums }.forEach { entry ->
+            File(dir, entry).copyTo(File(staging, entry), overwrite = true)
         }
-        Log.i(TAG, "restored backup; previous data kept in ${aside.name}")
+        File(staging, PendingRestore.READY).writeText(manifest.appVersion) // written last: the staging is complete
+        Log.i(TAG, "backup staged, restarting")
     }
 
     /** Starts the app again from its first screen in a new process, so nothing keeps the old data in memory. */
@@ -175,15 +182,13 @@ internal class FileBackupManager @Inject constructor(
     private companion object {
         const val TAG = "TrattoBackup"
         const val MANIFEST = "manifest.txt"
-        const val DB_ENTRY = "tratto.db"
-        const val PREFS_DIR = "prefs/"
+        const val DB_ENTRY = PendingRestore.DB_ENTRY
+        const val PREFS_DIR = PendingRestore.PREFS_DIR
         const val SNAPSHOT = "backup-snapshot.db"
         const val RESTORE_DIR = "restore"
-        const val BEFORE_RESTORE = "before-restore.db"
         const val BUFFER = 64 * 1024
         const val MAX_RESTORE_BYTES = 4L * 1024 * 1024 * 1024
 
-        /** Settings, pen setup and personal words (the local AI's state is per device and is not included). */
-        val PREFERENCE_FILES = listOf("settings", "pen", "personal_dictionary")
+        val PREFERENCE_FILES = PendingRestore.PREFERENCE_FILES
     }
 }

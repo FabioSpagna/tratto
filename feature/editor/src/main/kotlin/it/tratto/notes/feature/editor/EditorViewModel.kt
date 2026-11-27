@@ -118,6 +118,8 @@ private data class PendingCorrection(
     val area: Bounds,
     val insertion: PenCorrection.Insertion? = null,
     val caretId: StrokeId? = null,
+    /** The box text when the correction started: an insertion point is only valid in that text. */
+    val boxText: String = "",
 )
 
 /** [words] just deleted by a scribble; [id] tells two notices with the same count apart. */
@@ -276,7 +278,7 @@ class EditorViewModel @AssistedInject constructor(
                 PenCorrection.caretAt(box.text, metrics.words(box), x, bottom)?.let { box to it }
             } ?: return@let
             Log.d(TAG, "pen correction: caret in '${box.text.take(30)}' at ${insertion.index}")
-            correction = PendingCorrection(stroke.pageId, box.id, emptyList(), insertion.area, insertion, stroke.id)
+            correction = PendingCorrection(stroke.pageId, box.id, emptyList(), insertion.area, insertion, stroke.id, box.text)
             scheduleCorrection(CARET_WAIT)
             return true
         }
@@ -288,6 +290,10 @@ class EditorViewModel @AssistedInject constructor(
         scheduleCorrection(CORRECTION_PAUSE)
         return true
     }
+
+    /** The words of [box] the handwriting covers for the most part (a mark on the edge of a word does not count). */
+    private fun coveredWords(strokes: List<Stroke>, box: TextBox) =
+        SelectionGeometry.boundsOf(strokes).let { area -> PenCorrection.wordsUnder(area, metrics.words(box)).filter { InkGestures.covers(area, it.bounds) } }
 
     private fun scheduleCorrection(wait: Long) {
         correctionJob?.cancel()
@@ -310,10 +316,13 @@ class EditorViewModel @AssistedInject constructor(
         val pageStrokes = _state.value.document.strokesOf(pending.pageId)
         val strokes = pageStrokes.filter { it.id in pending.strokeIds }
         if (strokes.isEmpty()) return // a caret with nothing written after it stays a drawing
+        // The text changed meanwhile (erased, edited, undone): the caret no longer points where it was drawn.
+        if (pending.insertion != null && box.text != pending.boxText) return
         val written = recognizeLines(pending.pageId, strokes).joinToString(" ") { it.text }.trim()
-        if (written.isEmpty()) return
+        // Ticks, arrows and signs written over text are notes, not words: they stay ink.
+        if (Words.of(written).isEmpty()) return
         val text = pending.insertion?.let { PenCorrection.insert(box.text, it, written) }
-            ?: PenCorrection.replace(box.text, PenCorrection.wordsUnder(SelectionGeometry.boundsOf(strokes), metrics.words(box)), written)
+            ?: PenCorrection.replace(box.text, coveredWords(strokes, box), written)
             ?: return
         Log.d(TAG, "pen correction: '${box.text}' -> '$text'")
         val caret = pageStrokes.filter { it.id == pending.caretId }
@@ -374,8 +383,12 @@ class EditorViewModel @AssistedInject constructor(
      */
     fun dragSelectionHandle(start: Boolean, x: Float, y: Float) {
         val selection = _state.value.selection ?: return
-        val range = selection.words ?: return
-        val anchor = dragAnchor ?: (if (start) range.last else range.first).also { dragAnchor = it }
+        if (selection.words == null) return
+        // Positions are found again in the page as it is now: undo or a conversion may have changed its words.
+        val words = pageWords(selection.pageId)
+        val selected = words.indices.filter { i -> words[i].second.any { it.id in selection.strokeIds } }
+        if (selected.isEmpty()) return clearSelection()
+        val anchor = (dragAnchor ?: if (start) selected.last() else selected.first()).coerceIn(words.indices).also { dragAnchor = it }
         val index = nearestWord(selection.pageId, x, y).takeIf { it >= 0 } ?: return
         selectWords(selection.pageId, minOf(anchor, index), maxOf(anchor, index))
     }
@@ -1014,6 +1027,10 @@ class EditorViewModel @AssistedInject constructor(
         val pageId = _state.value.activePageId ?: return
         val edit = next(pageId) ?: return
         applyAndSave(edit)
+        // A selection whose strokes undo or redo took away is gone.
+        val selection = _state.value.selection ?: return
+        val alive = _state.value.document.strokesOf(selection.pageId).mapTo(HashSet()) { it.id }
+        if (!alive.containsAll(selection.strokeIds)) clearSelection()
     }
 
     private fun applyAndSave(edit: Edit) {

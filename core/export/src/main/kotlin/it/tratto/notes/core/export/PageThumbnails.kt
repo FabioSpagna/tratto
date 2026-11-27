@@ -34,7 +34,9 @@ internal class CachedPageThumbnails @Inject constructor(
     private val content: NotebookContentRepository,
     private val painter: PagePainter,
 ) : PageThumbnails {
-    private val memory = LruCache<String, Bitmap>(MEMORY_ENTRIES)
+    private val memory = object : LruCache<String, Bitmap>(MEMORY_BYTES) {
+        override fun sizeOf(key: String, value: Bitmap) = value.byteCount
+    }
     private val mutex = Mutex()
     private val dir get() = File(context.cacheDir, "thumbnails").apply { mkdirs() }
 
@@ -70,6 +72,6 @@ internal class CachedPageThumbnails @Inject constructor(
     private companion object {
         const val TAG = "TrattoThumbnails"
         const val WIDTH_PX = 360
-        const val MEMORY_ENTRIES = 48
+        const val MEMORY_BYTES = 16 * 1024 * 1024
     }
 }
