@@ -59,9 +59,9 @@ interface AppSettings {
     val pressureCurve: StateFlow<PressureCurve>
     fun setPressureCurve(curve: PressureCurve)
 
-    /** The short introduction was shown (or skipped). */
+    /** The short introduction was shown (or skipped); false shows it again. */
     val onboardingDone: StateFlow<Boolean>
-    fun setOnboardingDone()
+    fun setOnboardingDone(done: Boolean = true)
 
     /** Ink colors picked freely, most recent first (at most [MAX_RECENT_COLORS]). */
     val recentColors: StateFlow<List<Int>>
@@ -130,7 +130,7 @@ internal class SharedAppSettings @Inject constructor(
 
     override fun setPressureCurve(curve: PressureCurve) = store(_pressureCurve, curve) { putString(KEY_PRESSURE, it.name) }
 
-    override fun setOnboardingDone() = store(_onboardingDone, true) { putBoolean(KEY_ONBOARDING, it) }
+    override fun setOnboardingDone(done: Boolean) = store(_onboardingDone, done) { putBoolean(KEY_ONBOARDING, it) }
 
     override fun addRecentColor(argb: Int) {
         val colors = (listOf(argb) + _recentColors.value.filter { it != argb }).take(AppSettings.MAX_RECENT_COLORS)

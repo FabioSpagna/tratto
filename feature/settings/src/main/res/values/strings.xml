@@ -73,4 +73,20 @@
     <string name="backup_error_damaged">The backup is damaged or incomplete: nothing was changed.</string>
     <string name="backup_error_too_new">This backup comes from a newer version of Tratto: update the app first.</string>
     <string name="backup_error_io">The file could not be read or written. Check the space and the folder, then try again.</string>
+    <string name="intro_pen_title">Write with the pen, move with your fingers</string>
+    <string name="intro_pen_1">Only the pen writes and draws: your palm and fingers never leave marks.</string>
+    <string name="intro_pen_2">One finger scrolls, two fingers zoom, a sideways swipe turns the page.</string>
+    <string name="intro_pen_3">The pen buttons can be set in Settings: double tap for the eraser, side button held for a quick eraser.</string>
+    <string name="intro_gestures_title">Pen gestures</string>
+    <string name="intro_gestures_1">Scribble over words to delete them; straight lines and underlines stay ink.</string>
+    <string name="intro_gestures_2">Hold the pen still on a word to select it, then slide to select more. Drag the selection to move it.</string>
+    <string name="intro_gestures_3">On typed text, write over a word to replace it, or draw a ∧ between two words to insert.</string>
+    <string name="intro_text_title">From handwriting to text</string>
+    <string name="intro_text_1">Turn on automatic conversion in the top bar: after a pause, each line becomes text on the ruled lines.</string>
+    <string name="intro_text_2">Tap a dotted word to pick another reading. Everything happens on the tablet.</string>
+    <string name="intro_text_3">The language model is downloaded once, after you confirm. Your notes never leave the tablet.</string>
+    <string name="intro_next">Next</string>
+    <string name="intro_skip">Skip</string>
+    <string name="intro_start">Start writing</string>
+    <string name="intro_again">Show the introduction again</string>
 </resources>

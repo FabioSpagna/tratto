@@ -6,6 +6,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import dagger.hilt.android.AndroidEntryPoint
 import it.tratto.notes.core.designsystem.theme.TrattoTheme
+import it.tratto.notes.feature.settings.OnboardingGate
 import it.tratto.notes.navigation.TrattoNavDisplay
 
 @AndroidEntryPoint
@@ -16,7 +17,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         setContent {
             TrattoTheme {
-                TrattoNavDisplay()
+                OnboardingGate { TrattoNavDisplay() }
             }
         }
     }

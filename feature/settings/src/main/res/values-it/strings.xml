@@ -71,4 +71,20 @@
     <string name="backup_error_damaged">Il backup è danneggiato o incompleto: non è stato cambiato nulla.</string>
     <string name="backup_error_too_new">Questo backup viene da una versione più recente di Tratto: aggiorna prima l\'app.</string>
     <string name="backup_error_io">Non è stato possibile leggere o scrivere il file. Controlla lo spazio e la cartella, poi riprova.</string>
+    <string name="intro_pen_title">Scrivi con la penna, muoviti con le dita</string>
+    <string name="intro_pen_1">Solo la penna scrive e disegna: il palmo e le dita non lasciano mai segni.</string>
+    <string name="intro_pen_2">Un dito scorre, due dita ingrandiscono, uno scorrimento di lato volta pagina.</string>
+    <string name="intro_pen_3">I tasti della penna si impostano nelle Impostazioni: doppio tocco per la gomma, tasto laterale tenuto per una gomma al volo.</string>
+    <string name="intro_gestures_title">I gesti della penna</string>
+    <string name="intro_gestures_1">Scarabocchia sulle parole per cancellarle; righe dritte e sottolineature restano inchiostro.</string>
+    <string name="intro_gestures_2">Tieni la penna ferma su una parola per selezionarla, poi scorri per prenderne altre. Trascina la selezione per spostarla.</string>
+    <string name="intro_gestures_3">Sul testo convertito, scrivi sopra una parola per sostituirla, o disegna un ∧ tra due parole per inserire.</string>
+    <string name="intro_text_title">Dalla scrittura al testo</string>
+    <string name="intro_text_1">Attiva la conversione automatica nella barra in alto: dopo una pausa ogni riga diventa testo sulle righe del foglio.</string>
+    <string name="intro_text_2">Tocca una parola punteggiata per scegliere un\'altra lettura. Tutto avviene sul tablet.</string>
+    <string name="intro_text_3">Il modello della lingua si scarica una volta, dopo la tua conferma. I tuoi appunti non lasciano mai il tablet.</string>
+    <string name="intro_next">Avanti</string>
+    <string name="intro_skip">Salta</string>
+    <string name="intro_start">Inizia a scrivere</string>
+    <string name="intro_again">Rivedi l\'introduzione</string>
 </resources>

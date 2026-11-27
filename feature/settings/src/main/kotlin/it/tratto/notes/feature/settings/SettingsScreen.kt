@@ -82,6 +82,8 @@ class SettingsViewModel @Inject constructor(
 
     fun dismissBackupStatus() = _backup.update { BackupStatus.Idle }
 
+    fun showIntroduction() = settings.setOnboardingDone(false)
+
     private fun runBackup(work: suspend () -> BackupStatus) {
         if (_backup.value == BackupStatus.Working) return
         _backup.value = BackupStatus.Working
@@ -166,6 +168,9 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = hiltViewMo
             val backupStatus by viewModel.backup.collectAsStateWithLifecycle()
             BackupSection(backupStatus, viewModel::backupTo, viewModel::restoreFrom, viewModel::dismissBackupStatus)
             LocalAiSection(viewModel.localAi)
+            TextButton(onClick = viewModel::showIntroduction, modifier = Modifier.padding(horizontal = 12.dp)) {
+                Text(stringResource(R.string.intro_again), color = colors.ink)
+            }
             InfoSection()
         }
     }
