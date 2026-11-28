@@ -87,4 +87,18 @@
     <string name="intro_skip">Salta</string>
     <string name="intro_start">Inizia a scrivere</string>
     <string name="intro_again">Rivedi l\'introduzione</string>
+    <string name="sync_title">Sincronizzazione</string>
+    <string name="sync_probe_hint">Prova: scegli una cartella in un\'app cloud (Google Drive, Dropbox, OneDrive, Synology Drive, Nextcloud…) per vedere se Tratto può sincronizzarsi lì. Viene creata una cartella di prova, poi cancellata.</string>
+    <string name="sync_probe_pick">Prova una cartella cloud…</string>
+    <string name="sync_probe_ok">Questa cartella va bene per la sincronizzazione.</string>
+    <string name="sync_probe_failed">Questa cartella non va bene per la sincronizzazione (vedi i passi).</string>
+    <string name="sync_step_create">Crea una cartella e un file</string>
+    <string name="sync_step_write_small">Rileggi il file</string>
+    <string name="sync_step_list">Elenca la cartella</string>
+    <string name="sync_step_read">Leggi di nuovo</string>
+    <string name="sync_step_overwrite">Sostituisci un file</string>
+    <string name="sync_step_write_large">Scrivi un file grande</string>
+    <string name="sync_step_read_large">Rileggi il file grande</string>
+    <string name="sync_step_many">Scrivi tanti file piccoli</string>
+    <string name="sync_step_clean">Cancella tutto</string>
 </resources>

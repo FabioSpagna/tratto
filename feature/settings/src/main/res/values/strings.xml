@@ -89,4 +89,18 @@
     <string name="intro_skip">Skip</string>
     <string name="intro_start">Start writing</string>
     <string name="intro_again">Show the introduction again</string>
+    <string name="sync_title">Sync</string>
+    <string name="sync_probe_hint">Trial: choose a folder in a cloud app (Google Drive, Dropbox, OneDrive, Synology Drive, Nextcloud…) to check whether Tratto can sync with it. A scratch folder is created and deleted again.</string>
+    <string name="sync_probe_pick">Try a cloud folder…</string>
+    <string name="sync_probe_ok">This folder works for sync.</string>
+    <string name="sync_probe_failed">This folder does not work for sync (see the steps).</string>
+    <string name="sync_step_create">Create a folder and a file</string>
+    <string name="sync_step_write_small">Read the file back</string>
+    <string name="sync_step_list">List the folder</string>
+    <string name="sync_step_read">Read again</string>
+    <string name="sync_step_overwrite">Replace a file</string>
+    <string name="sync_step_write_large">Write a large file</string>
+    <string name="sync_step_read_large">Read the large file back</string>
+    <string name="sync_step_many">Write many small files</string>
+    <string name="sync_step_clean">Delete everything</string>
 </resources>

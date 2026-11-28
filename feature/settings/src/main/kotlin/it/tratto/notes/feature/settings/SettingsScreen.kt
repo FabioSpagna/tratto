@@ -84,6 +84,20 @@ class SettingsViewModel @Inject constructor(
 
     fun showIntroduction() = settings.setOnboardingDone(false)
 
+    private val _probe = MutableStateFlow<ProbeState>(ProbeState.Idle)
+    val probe: StateFlow<ProbeState> = _probe.asStateFlow()
+
+    /** Phase 6 trial: tries the picked cloud folder in the background. */
+    fun probeFolder(context: android.content.Context, tree: Uri) {
+        if (_probe.value is ProbeState.Running) return
+        val app = context.applicationContext
+        _probe.value = ProbeState.Running(providerName(app, tree))
+        viewModelScope.launch {
+            val (provider, steps) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runProbe(app, tree) }
+            _probe.value = ProbeState.Done(provider, steps)
+        }
+    }
+
     private fun runBackup(work: suspend () -> BackupStatus) {
         if (_backup.value == BackupStatus.Working) return
         _backup.value = BackupStatus.Working
@@ -164,6 +178,10 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = hiltViewMo
             SectionTitle(R.string.settings_section_language)
             ChoiceSection(R.string.settings_writing_language, languageOptions, language, viewModel::setRecognitionLanguage, hint = R.string.settings_writing_language_hint)
             AppLanguageSection()
+            SectionTitle(R.string.sync_title)
+            val probeState by viewModel.probe.collectAsStateWithLifecycle()
+            val context = LocalContext.current
+            SyncProbeSection(probeState) { tree -> viewModel.probeFolder(context, tree) }
             SectionTitle(R.string.backup_title)
             val backupStatus by viewModel.backup.collectAsStateWithLifecycle()
             BackupSection(backupStatus, viewModel::backupTo, viewModel::restoreFrom, viewModel::dismissBackupStatus)
