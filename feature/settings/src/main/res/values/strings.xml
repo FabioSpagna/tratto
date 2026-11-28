@@ -90,9 +90,18 @@
     <string name="intro_start">Start writing</string>
     <string name="intro_again">Show the introduction again</string>
     <string name="sync_title">Sync</string>
-    <string name="sync_hint">Keep your notebooks the same on all your devices through a folder of a cloud app or a NAS. Tratto writes only its own files there; nothing goes to Tratto\'s own servers (there are none).</string>
-    <string name="sync_choose_cloud">Cloud app folder…</string>
-    <string name="sync_choose_webdav">WebDAV server or NAS…</string>
+    <string name="sync_hint">The same notebooks on all your devices, through your own cloud. They are kept there as open files (handwriting in SVG, text in Markdown): you can open and edit them from your computer too, and Tratto reads the changes back.</string>
+    <string name="sync_other_server">Other server (WebDAV)…</string>
+    <string name="sync_synology">Synology</string>
+    <string name="sync_synology_at">Synology (%1$s)</string>
+    <string name="sync_synology_title">Synology NAS</string>
+    <string name="sync_synology_hint">Sign in as with DS file: nothing to install or configure on the NAS. The notebooks go into the folder below as normal files (SVG and Markdown), which you can open from your computer too.</string>
+    <string name="sync_synology_address">Address and port (e.g. 192.168.1.10:5001 or name.synology.me:5001)</string>
+    <string name="sync_synology_folder">Folder on the NAS</string>
+    <string name="sync_synology_code_hint">The NAS asks for the two-step verification code (authenticator app or Secure SignIn). It is asked only this once on this tablet.</string>
+    <string name="sync_synology_code">Verification code</string>
+    <string name="sync_synology_certificate">The NAS certificate is not issued by a recognized authority (normal for a NAS at home). Fingerprint: %1$s. Trust it only if this is your NAS.</string>
+    <string name="sync_synology_trust">Trust this NAS</string>
     <string name="sync_connected">Syncing with %1$s</string>
     <string name="sync_never">Not synced yet</string>
     <string name="sync_last">Last sync: %1$s</string>
@@ -120,14 +129,6 @@
     <string name="sync_step_read_large">Read the large file back</string>
     <string name="sync_step_many">Write many small files</string>
     <string name="sync_step_clean">Delete everything</string>
-    <string name="sync_choose_title">Which cloud app?</string>
-    <string name="sync_choose_none">No cloud app on this tablet offers its files to other apps. Install Google Drive, Dropbox, OneDrive or Synology Drive and sign in.</string>
-    <string name="sync_choose_steps">In the window that opens:\n1. Tap ☰ at the top left.\n2. Choose %1$s.\n3. Open or create the folder \"Tratto\".\n4. Tap \"Use this folder\" and allow access.\n\nIf %1$s is not in the list, it does not let other apps use its folders.
-
-That window has no Cancel button: to go back without choosing, swipe in from the left or right edge of the screen.</string>
-    <string name="sync_choose_open">Open</string>
-    <string name="sync_choose_use_webdav">%1$s does not let other apps use its folders, but Tratto can sync directly with your Synology NAS through WebDAV: install \"WebDAV Server\" in DSM (Package Center), then enter the NAS address, user and password.</string>
-    <string name="sync_choose_unsupported">%1$s does not let other apps use its folders, so Tratto cannot sync with it. Use Google Drive or a WebDAV server instead.</string>
     <string name="sync_error_unreachable">The server cannot be reached at that address. Check the address and port (Synology WebDAV over HTTPS: 5006) and that the tablet is on a network that reaches the NAS.</string>
     <string name="sync_error_certificate">The server\'s security certificate is not trusted. On Synology: Control Panel › Security › Certificate, add a free Let\'s Encrypt certificate (e.g. for your yourname.synology.me address) and use that address.</string>
     <string name="sync_webdav_https_only">Only https:// addresses: with http:// the password would travel in clear.</string>

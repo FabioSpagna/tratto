@@ -88,9 +88,18 @@
     <string name="intro_start">Inizia a scrivere</string>
     <string name="intro_again">Rivedi l\'introduzione</string>
     <string name="sync_title">Sincronizzazione</string>
-    <string name="sync_hint">Tieni uguali i quaderni su tutti i tuoi dispositivi attraverso una cartella di un\'app cloud o un NAS. Tratto scrive lì solo i suoi file; niente va su server di Tratto (non ce ne sono).</string>
-    <string name="sync_choose_cloud">Cartella di un\'app cloud…</string>
-    <string name="sync_choose_webdav">Server WebDAV o NAS…</string>
+    <string name="sync_hint">Gli stessi quaderni su tutti i tuoi dispositivi, attraverso il tuo cloud. Lì restano come file aperti (scrittura in SVG, testo in Markdown): puoi aprirli e modificarli anche dal computer, e Tratto rilegge le modifiche.</string>
+    <string name="sync_other_server">Altro server (WebDAV)…</string>
+    <string name="sync_synology">Synology</string>
+    <string name="sync_synology_at">Synology (%1$s)</string>
+    <string name="sync_synology_title">NAS Synology</string>
+    <string name="sync_synology_hint">Accedi come con DS file: niente da installare o configurare sul NAS. I quaderni vanno nella cartella qui sotto come file normali (SVG e Markdown), che puoi aprire anche dal computer.</string>
+    <string name="sync_synology_address">Indirizzo e porta (es. 192.168.1.10:5001 o nome.synology.me:5001)</string>
+    <string name="sync_synology_folder">Cartella sul NAS</string>
+    <string name="sync_synology_code_hint">Il NAS chiede il codice di verifica in due passaggi (app di autenticazione o Secure SignIn). Viene chiesto solo questa volta su questo tablet.</string>
+    <string name="sync_synology_code">Codice di verifica</string>
+    <string name="sync_synology_certificate">Il certificato del NAS non è emesso da un\'autorità riconosciuta (normale per un NAS di casa). Impronta: %1$s. Fidati solo se è il tuo NAS.</string>
+    <string name="sync_synology_trust">Fidati di questo NAS</string>
     <string name="sync_connected">Sincronizzato con %1$s</string>
     <string name="sync_never">Non ancora sincronizzato</string>
     <string name="sync_last">Ultima sincronizzazione: %1$s</string>
@@ -118,14 +127,6 @@
     <string name="sync_step_read_large">Rileggi il file grande</string>
     <string name="sync_step_many">Scrivi tanti file piccoli</string>
     <string name="sync_step_clean">Cancella tutto</string>
-    <string name="sync_choose_title">Quale app cloud?</string>
-    <string name="sync_choose_none">Nessuna app cloud di questo tablet offre i suoi file alle altre app. Installa Google Drive, Dropbox, OneDrive o Synology Drive e accedi.</string>
-    <string name="sync_choose_steps">Nella finestra che si apre:\n1. Tocca ☰ in alto a sinistra.\n2. Scegli %1$s.\n3. Apri o crea la cartella \"Tratto\".\n4. Tocca \"Usa questa cartella\" e consenti l\'accesso.\n\nSe %1$s non è nell\'elenco, non permette alle altre app di usare le sue cartelle.
-
-Quella finestra non ha un pulsante Annulla: per tornare indietro senza scegliere, scorri dal bordo sinistro o destro dello schermo verso il centro.</string>
-    <string name="sync_choose_open">Apri</string>
-    <string name="sync_choose_use_webdav">%1$s non permette alle altre app di usare le sue cartelle, ma Tratto può sincronizzarsi direttamente con il tuo NAS Synology tramite WebDAV: installa \"WebDAV Server\" in DSM (Centro pacchetti), poi inserisci indirizzo del NAS, utente e password.</string>
-    <string name="sync_choose_unsupported">%1$s non permette alle altre app di usare le sue cartelle, quindi Tratto non può sincronizzarsi lì. Usa Google Drive o un server WebDAV.</string>
     <string name="sync_error_unreachable">Il server non risponde a quell\'indirizzo. Controlla indirizzo e porta (WebDAV di Synology in HTTPS: 5006) e che il tablet sia su una rete che raggiunge il NAS.</string>
     <string name="sync_error_certificate">Il certificato di sicurezza del server non è affidabile. Su Synology: Pannello di controllo › Sicurezza › Certificato, aggiungi un certificato gratuito Let\'s Encrypt (per esempio per l\'indirizzo tuonome.synology.me) e usa quell\'indirizzo.</string>
     <string name="sync_webdav_https_only">Solo indirizzi https://: con http:// la password viaggerebbe in chiaro.</string>

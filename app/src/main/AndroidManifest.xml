@@ -1,13 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- Cloud apps that offer folders to the system picker (sync destination chooser). -->
-    <queries>
-        <intent>
-            <action android:name="android.content.action.DOCUMENTS_PROVIDER" />
-        </intent>
-    </queries>
-
     <application
         android:name=".TrattoApplication"
         android:dataExtractionRules="@xml/data_extraction_rules"

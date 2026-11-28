@@ -102,7 +102,8 @@ class SettingsViewModel @Inject constructor(
         runCatching { googleAuth.resultOf(data) }.onSuccess(sync::connectGoogleDrive).onFailure(sync::googleSignInFailed)
     }
 
-    override fun connectFolder(tree: Uri, label: String) = sync.connectFolder(tree, label)
+    override fun connectSynology(address: String, user: String, password: String, folder: String, code: String?, certificate: String?) =
+        sync.connectSynology(address, user, password, folder, code, certificate)
     override fun connectWebDav(url: String, user: String, password: String) = sync.connectWebDav(url, user, password)
     override fun syncNow() = sync.syncNow()
     override fun disconnect() = sync.disconnect()

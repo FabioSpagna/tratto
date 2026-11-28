@@ -13,8 +13,13 @@ import javax.crypto.spec.GCMParameterSpec
 
 /** Where this device syncs to. Stored on the device only (never in backups: each device sets its own). */
 sealed interface SyncDestination {
-    /** A folder of a cloud app picked with the system picker; [label] names the app for the user. */
-    data class Folder(val treeUri: String, val label: String) : SyncDestination
+    /**
+     * A Synology NAS through DSM's own API: [address] (host:port), [user], [folder] on the NAS; the password and
+     * the device token (two-step verification) are kept encrypted; [certificate] = fingerprint the user trusted.
+     */
+    data class Synology(val address: String, val user: String, val folder: String, val certificate: String?) : SyncDestination {
+        val label: String get() = address.substringAfter("://").substringBefore('/').substringBefore(':')
+    }
 
     /** Google Drive through its API, signed in as [account] (a "Tratto" folder in My Drive). */
     data class GoogleDrive(val account: String) : SyncDestination
@@ -30,21 +35,32 @@ internal class SyncDestinationStore(context: Context) {
     private val prefs by lazy { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
 
     fun load(): SyncDestination? = when (prefs.getString(KEY_KIND, null)) {
-        KIND_FOLDER -> SyncDestination.Folder(prefs.getString(KEY_URI, "").orEmpty(), prefs.getString(KEY_LABEL, "").orEmpty())
         KIND_WEBDAV -> SyncDestination.WebDav(prefs.getString(KEY_URL, "").orEmpty(), prefs.getString(KEY_USER, "").orEmpty())
         KIND_GDRIVE -> SyncDestination.GoogleDrive(prefs.getString(KEY_ACCOUNT, "").orEmpty())
+        KIND_SYNOLOGY -> SyncDestination.Synology(
+            prefs.getString(KEY_URL, "").orEmpty(), prefs.getString(KEY_USER, "").orEmpty(),
+            prefs.getString(KEY_FOLDER, "").orEmpty(), prefs.getString(KEY_CERTIFICATE, null),
+        )
         else -> null
     }
 
     fun password(): String? = prefs.getString(KEY_PASSWORD, null)?.let(::decrypt)
 
+    /** The Synology device token that spares the two-step code. */
+    fun deviceToken(): String? = prefs.getString(KEY_DEVICE_TOKEN, null)?.let(::decrypt)
+
+    fun setDeviceToken(token: String) = prefs.edit { putString(KEY_DEVICE_TOKEN, encrypt(token)) }
+
     fun save(destination: SyncDestination, password: String? = null) = prefs.edit {
         clear()
         when (destination) {
-            is SyncDestination.Folder -> {
-                putString(KEY_KIND, KIND_FOLDER)
-                putString(KEY_URI, destination.treeUri)
-                putString(KEY_LABEL, destination.label)
+            is SyncDestination.Synology -> {
+                putString(KEY_KIND, KIND_SYNOLOGY)
+                putString(KEY_URL, destination.address)
+                putString(KEY_USER, destination.user)
+                putString(KEY_FOLDER, destination.folder)
+                destination.certificate?.let { putString(KEY_CERTIFICATE, it) }
+                password?.let { putString(KEY_PASSWORD, encrypt(it)) }
             }
             is SyncDestination.GoogleDrive -> {
                 putString(KEY_KIND, KIND_GDRIVE)
@@ -95,15 +111,16 @@ internal class SyncDestinationStore(context: Context) {
     private companion object {
         const val PREFS = "sync"
         const val KEY_KIND = "kind"
-        const val KEY_URI = "tree_uri"
-        const val KEY_LABEL = "label"
         const val KEY_URL = "url"
         const val KEY_USER = "user"
         const val KEY_PASSWORD = "password"
         const val KEY_LAST_SYNC = "last_sync"
-        const val KIND_FOLDER = "folder"
         const val KIND_WEBDAV = "webdav"
         const val KIND_GDRIVE = "google_drive"
+        const val KIND_SYNOLOGY = "synology"
+        const val KEY_FOLDER = "folder"
+        const val KEY_CERTIFICATE = "certificate"
+        const val KEY_DEVICE_TOKEN = "device_token"
         const val KEY_ACCOUNT = "account"
         const val KEYSTORE = "AndroidKeyStore"
         const val KEY_ALIAS = "tratto_sync"

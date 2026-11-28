@@ -1,10 +1,7 @@
 package it.tratto.notes.core.sync
 
 import android.content.Context
-import android.content.Intent
-import android.net.Uri
 import android.util.Log
-import androidx.core.net.toUri
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
@@ -41,6 +38,10 @@ data class SyncStatus(
     val error: SyncError? = null,
     /** The trial of a folder being connected, when it failed. */
     val failedTrial: List<ProbeStep> = emptyList(),
+    /** Synology sign-in in progress: the NAS asks for the two-step code. */
+    val synologyNeedsCode: Boolean = false,
+    /** Synology sign-in in progress: the NAS certificate is not trusted; its fingerprint, for the user to accept. */
+    val untrustedCertificate: String? = null,
 )
 
 /**
@@ -85,12 +86,6 @@ class SyncManager @Inject internal constructor(
         })
     }
 
-    /** Tries the folder picked with the system picker and, if sync can use it, makes it the destination. */
-    fun connectFolder(tree: Uri, label: String) = connect(SyncDestination.Folder(tree.toString(), label), password = null) {
-        context.contentResolver.takePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
-        SafFolderTransport(context.contentResolver, tree)
-    }
-
     /** Google authorized Drive access ([result] from [GoogleDriveAuth]): finds the account, tries the folder, connects. */
     fun connectGoogleDrive(result: com.google.android.gms.auth.api.identity.AuthorizationResult) {
         val first = result.accessToken ?: return _status.update { it.copy(error = SyncError.ACCESS_DENIED) }
@@ -104,30 +99,61 @@ class SyncManager @Inject internal constructor(
         }
     }
 
+    /**
+     * Signs in to a Synology NAS (with [code] when it asked for the two-step code, trusting [certificate] when the
+     * user accepted its fingerprint), then tries the folder and connects.
+     */
+    fun connectSynology(address: String, user: String, password: String, folder: String, code: String?, certificate: String?) {
+        val destination = SyncDestination.Synology(address.trim(), user.trim(), folder.trim().ifEmpty { DEFAULT_SYNOLOGY_FOLDER }, certificate)
+        scope.launch {
+            _status.update { it.copy(running = true, error = null, synologyNeedsCode = false, untrustedCertificate = null) }
+            var token: String? = null
+            val transport = SynologyTransport(destination.address, destination.user, password, destination.folder, null, certificate) { token = it }
+            val signedIn = withContext(Dispatchers.IO) { runCatching { transport.signIn(code?.trim()?.ifEmpty { null }) } }
+            signedIn.exceptionOrNull()?.let { e ->
+                Log.w(TAG, "Synology sign-in: ${e.message}")
+                _status.update {
+                    when (e) {
+                        is SynologyCodeNeeded -> it.copy(running = false, synologyNeedsCode = true)
+                        is UntrustedCertificate -> it.copy(running = false, untrustedCertificate = e.fingerprint)
+                        else -> it.copy(running = false, error = errorOf(e) ?: SyncError.OTHER)
+                    }
+                }
+                return@launch
+            }
+            connect(destination, password, afterSave = { token?.let(destinations::setDeviceToken) }) { transport }
+        }
+    }
+
     /** Google sign-in could not start or was refused (logged; shown as an access problem). */
     fun googleSignInFailed(e: Throwable?) {
         Log.w(TAG, "Google sign-in failed", e)
         _status.update { it.copy(running = false, error = SyncError.ACCESS_DENIED) }
     }
 
-    fun connectWebDav(url: String, user: String, password: String) =
-        connect(SyncDestination.WebDav(url.trim(), user.trim()), password) { WebDavTransport(url.trim(), user.trim(), password) }
+    fun connectWebDav(url: String, user: String, password: String) {
+        scope.launch { connect(SyncDestination.WebDav(url.trim(), user.trim()), password) { WebDavTransport(url.trim(), user.trim(), password) } }
+    }
 
-    private fun connect(destination: SyncDestination, password: String?, transport: () -> SyncTransport) {
-        scope.launch {
+    /**
+     * Tries the destination with the folder trial and, when sync can use it, saves it (with [password], then
+     * [afterSave] for other secrets) and syncs.
+     */
+    private suspend fun connect(destination: SyncDestination, password: String?, afterSave: () -> Unit = {}, transport: () -> SyncTransport) {
+        run {
             mutex.withLock {
                 _status.update { it.copy(running = true, error = null, failedTrial = emptyList()) }
                 val trial = withContext(Dispatchers.IO) { runCatching { TransportProbe.run(transport()) } }
                 val steps = trial.getOrNull()
-                // Sync never replaces files, so a provider that lists replaced files late is fine.
-                if (steps == null || steps.any { !it.ok && it.step != ProbeStep.Step.OVERWRITE }) {
+                if (steps == null || steps.any { !it.ok }) {
                     Log.w(TAG, "destination refused: ${steps ?: trial.exceptionOrNull()}")
                     val error = errorOf(trial.exceptionOrNull()) ?: steps.orEmpty().firstOrNull { !it.ok }?.let { errorOfDetail(it.detail) } ?: SyncError.FOLDER_UNSUITABLE
                     _status.update { it.copy(running = false, error = error, failedTrial = steps.orEmpty()) }
-                    return@withLock
+                    return
                 }
                 withContext(Dispatchers.IO) {
                     destinations.save(destination, password)
+                    afterSave()
                     bases.clear() // a new destination starts from nothing agreed
                 }
                 _status.update { it.copy(destination = destination, running = false, lastSyncMillis = 0L, lastReport = null) }
@@ -140,13 +166,6 @@ class SyncManager @Inject internal constructor(
     fun disconnect() {
         scope.launch(Dispatchers.IO) {
             mutex.withLock {
-                (destinations.load() as? SyncDestination.Folder)?.let { folder ->
-                    runCatching {
-                        context.contentResolver.releasePersistableUriPermission(
-                            folder.treeUri.toUri(), Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
-                        )
-                    }
-                }
                 destinations.clear()
                 bases.clear()
                 _status.value = SyncStatus()
@@ -181,9 +200,11 @@ class SyncManager @Inject internal constructor(
     }
 
     private fun transport(): SyncTransport? = when (val d = destinations.load()) {
-        is SyncDestination.Folder -> SafFolderTransport(context.contentResolver, d.treeUri.toUri())
         is SyncDestination.WebDav -> destinations.password()?.let { WebDavTransport(d.url, d.user, it) }
         is SyncDestination.GoogleDrive -> GoogleDriveTransport({ googleAuth.token(d.account) })
+        is SyncDestination.Synology -> destinations.password()?.let { password ->
+            SynologyTransport(d.address, d.user, password, d.folder, destinations.deviceToken(), d.certificate) { destinations.setDeviceToken(it) }
+        }
         null -> null
     }
 
@@ -200,6 +221,8 @@ class SyncManager @Inject internal constructor(
     private fun errorOf(e: Throwable?): SyncError? = when {
         e == null -> null
         e is AuthorizationNeeded || e.cause is AuthorizationNeeded -> SyncError.ACCESS_LOST
+        e is SynologyCodeNeeded || e.cause is SynologyCodeNeeded -> SyncError.ACCESS_LOST
+        e is UntrustedCertificate || e.cause is UntrustedCertificate -> SyncError.CERTIFICATE
         e is javax.net.ssl.SSLException || e.cause is javax.net.ssl.SSLException -> SyncError.CERTIFICATE
         e is SecurityException || e.cause is SecurityException -> SyncError.ACCESS_LOST
         e is TransportException && (e.httpCode == 401 || e.httpCode == 403) -> SyncError.ACCESS_DENIED
@@ -211,5 +234,6 @@ class SyncManager @Inject internal constructor(
     private companion object {
         const val TAG = "TrattoSync"
         const val PERIOD_MILLIS = 15 * 60 * 1000L
+        const val DEFAULT_SYNOLOGY_FOLDER = "/home/Tratto"
     }
 }
