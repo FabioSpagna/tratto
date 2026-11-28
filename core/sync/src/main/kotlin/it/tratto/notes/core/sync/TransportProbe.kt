@@ -1,7 +1,6 @@
 package it.tratto.notes.core.sync
 
 import android.util.Log
-import java.security.MessageDigest
 import kotlin.random.Random
 
 /** One check of the provider trial: what was tried, whether it worked, how long it took, and what happened. */
@@ -33,7 +32,7 @@ object TransportProbe {
         }
         val small = "Tratto ${System.currentTimeMillis()}".toByteArray()
         val ok = step(ProbeStep.Step.CREATE_FOLDER) { transport.write("$DIR/hello.bin", small); "" } &&
-            step(ProbeStep.Step.WRITE_SMALL) { check(transport.read("$DIR/hello.bin")?.contentEquals(small) == true) { "content differs" }; "" } &&
+            step(ProbeStep.Step.WRITE_SMALL) { readUntil(transport, "$DIR/hello.bin", small) } &&
             step(ProbeStep.Step.LIST) {
                 val names = transport.list(DIR).map { it.name }
                 check("hello.bin" in names) { "listed: $names" }
@@ -43,19 +42,15 @@ object TransportProbe {
             step(ProbeStep.Step.OVERWRITE) {
                 val shorter = "x".toByteArray()
                 transport.write("$DIR/hello.bin", shorter)
-                val back = transport.read("$DIR/hello.bin")
-                check(back?.contentEquals(shorter) == true) { "after overwrite: ${back?.size} bytes (old content kept?)" }
+                val settled = readUntil(transport, "$DIR/hello.bin", shorter)
                 val copies = transport.list(DIR).count { it.name.startsWith("hello") }
                 check(copies == 1) { "$copies copies of the file" }
-                ""
+                settled
             }
         if (ok) {
             val large = Random.nextBytes(LARGE_BYTES)
             if (step(ProbeStep.Step.WRITE_LARGE) { transport.write("$DIR/large.bin", large); "${LARGE_BYTES / 1024 / 1024} MB" }) {
-                step(ProbeStep.Step.READ_LARGE) {
-                    check(sha(transport.read("$DIR/large.bin") ?: ByteArray(0)) == sha(large)) { "content differs" }
-                    ""
-                }
+                step(ProbeStep.Step.READ_LARGE) { readUntil(transport, "$DIR/large.bin", large) }
             }
             step(ProbeStep.Step.MANY_FILES) {
                 repeat(MANY) { transport.write("$DIR/log/$it.trlog", Random.nextBytes(2048)) }
@@ -72,5 +67,22 @@ object TransportProbe {
         return steps
     }
 
-    private fun sha(bytes: ByteArray) = MessageDigest.getInstance("SHA-256").digest(bytes).contentHashCode()
+    /**
+     * Reads [path] until it holds [expected]: some providers upload in the background and serve the old content
+     * for a while. Reports how long it took, or what was read instead.
+     */
+    private fun readUntil(transport: SyncTransport, path: String, expected: ByteArray): String {
+        val start = System.currentTimeMillis()
+        var last: ByteArray? = null
+        while (System.currentTimeMillis() - start < SETTLE_MILLIS) {
+            last = transport.read(path)
+            if (last?.contentEquals(expected) == true) return "after ${System.currentTimeMillis() - start} ms"
+            Thread.sleep(RETRY_MILLIS)
+        }
+        error("read ${last?.size ?: "nothing"} bytes instead of ${expected.size}, for ${SETTLE_MILLIS / 1000} s")
+    }
+
+    private const val SETTLE_MILLIS = 10_000L
+    private const val RETRY_MILLIS = 500L
+
 }

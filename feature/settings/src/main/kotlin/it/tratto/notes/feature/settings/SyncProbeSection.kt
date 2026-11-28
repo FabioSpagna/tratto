@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -56,7 +58,12 @@ internal fun SyncProbeSection(state: ProbeState, onPicked: (Uri) -> Unit) {
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri -> uri?.let(onPicked) }
     Column(Modifier.padding(horizontal = 24.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(stringResource(R.string.sync_probe_hint), style = MaterialTheme.typography.bodySmall, color = colors.inkMuted)
-        OutlinedButton(onClick = { pick.launch(null) }, enabled = state !is ProbeState.Running) { Text(stringResource(R.string.sync_probe_pick)) }
+        OutlinedButton(
+            onClick = { pick.launch(null) },
+            enabled = state !is ProbeState.Running,
+            border = BorderStroke(1.dp, colors.ink),
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.ink),
+        ) { Text(stringResource(R.string.sync_probe_pick)) }
         when (state) {
             ProbeState.Idle -> Unit
             is ProbeState.Running -> {
