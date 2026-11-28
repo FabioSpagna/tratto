@@ -43,9 +43,16 @@ object TransportProbe {
                 val shorter = "x".toByteArray()
                 transport.write("$DIR/hello.bin", shorter)
                 val settled = readUntil(transport, "$DIR/hello.bin", shorter)
-                val copies = transport.list(DIR).count { it.name.startsWith("hello") }
-                check(copies == 1) { "$copies copies of the file" }
-                settled
+                // Some providers list a replaced file again only after a moment.
+                val start = System.currentTimeMillis()
+                var copies = 0
+                while (System.currentTimeMillis() - start < SETTLE_MILLIS) {
+                    copies = transport.list(DIR).count { it.name.startsWith("hello") }
+                    if (copies == 1) break
+                    Thread.sleep(RETRY_MILLIS)
+                }
+                check(copies == 1) { "$copies copies of the file after ${SETTLE_MILLIS / 1000} s" }
+                "$settled, listed after ${System.currentTimeMillis() - start} ms"
             }
         if (ok) {
             val large = Random.nextBytes(LARGE_BYTES)
