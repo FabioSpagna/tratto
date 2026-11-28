@@ -13,6 +13,8 @@ data class NotebookMeta(
     /** "#RRGGBB". */
     val cover: String = DEFAULT_COVER,
     val pages: List<PageEntry> = emptyList(),
+    /** In Tratto's trash (it still syncs, so that it can be restored on any device). */
+    val trashed: Boolean = false,
 ) {
     companion object {
         const val FORMAT = 1

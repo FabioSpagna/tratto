@@ -10,7 +10,8 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
 import dagger.hilt.android.qualifiers.ApplicationContext
 import it.tratto.notes.core.data.ApplicationScope
-import it.tratto.notes.core.data.NotebookContentRepository
+import it.tratto.notes.core.format.Library
+import java.io.File
 import java.net.UnknownHostException
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -36,7 +37,7 @@ data class SyncStatus(
     val destination: SyncDestination? = null,
     val running: Boolean = false,
     val lastSyncMillis: Long = 0L,
-    val lastReport: SyncReport? = null,
+    val lastReport: FolderSyncReport? = null,
     val error: SyncError? = null,
     /** The trial of a folder being connected, when it failed. */
     val failedTrial: List<ProbeStep> = emptyList(),
@@ -50,11 +51,11 @@ data class SyncStatus(
 class SyncManager @Inject internal constructor(
     @ApplicationContext private val context: Context,
     @ApplicationScope private val scope: CoroutineScope,
-    private val store: RoomSyncStore,
-    private val content: NotebookContentRepository,
+    private val library: Library,
     private val googleAuth: GoogleDriveAuth,
 ) {
     private val destinations = SyncDestinationStore(context)
+    private val bases = FileBaseStore(File(context.noBackupFilesDir, "sync-base"))
     private val mutex = Mutex()
     private var periodic: Job? = null
 
@@ -125,7 +126,10 @@ class SyncManager @Inject internal constructor(
                     _status.update { it.copy(running = false, error = error, failedTrial = steps.orEmpty()) }
                     return@withLock
                 }
-                withContext(Dispatchers.IO) { destinations.save(destination, password) }
+                withContext(Dispatchers.IO) {
+                    destinations.save(destination, password)
+                    bases.clear() // a new destination starts from nothing agreed
+                }
                 _status.update { it.copy(destination = destination, running = false, lastSyncMillis = 0L, lastReport = null) }
             }
             syncNow()
@@ -144,6 +148,7 @@ class SyncManager @Inject internal constructor(
                     }
                 }
                 destinations.clear()
+                bases.clear()
                 _status.value = SyncStatus()
             }
         }
@@ -157,8 +162,7 @@ class SyncManager @Inject internal constructor(
                 _status.update { it.copy(running = true, error = null) }
                 val result = withContext(Dispatchers.IO) {
                     runCatching {
-                        content.flush()
-                        SyncEngine(store, transport).sync()
+                        FolderSync(library, transport, bases).sync()
                     }
                 }
                 result.onSuccess { report ->

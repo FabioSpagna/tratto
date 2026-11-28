@@ -12,6 +12,7 @@ dependencies {
     implementation(libs.androidx.core.ktx)
     api(libs.kotlinx.coroutines.core)
     implementation(project(":core:database"))
+    implementation(project(":core:notebook-format"))
     implementation(project(":core:data"))
     implementation(libs.okhttp)
     implementation(libs.play.services.auth)

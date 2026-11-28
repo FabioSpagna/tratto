@@ -38,6 +38,9 @@ internal abstract class DataModule {
     @Binds
     abstract fun backup(impl: FileBackupManager): BackupManager
 
+    @Binds
+    abstract fun library(impl: RoomLibrary): it.tratto.notes.core.format.Library
+
     companion object {
         @Provides
         @Singleton

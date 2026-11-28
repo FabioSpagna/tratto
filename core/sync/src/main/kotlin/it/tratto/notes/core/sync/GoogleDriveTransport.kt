@@ -111,7 +111,8 @@ class GoogleDriveTransport(
             for (i in 0 until files.length()) {
                 val f = files.getJSONObject(i)
                 val directory = f.optString("mimeType") == FOLDER
-                out += Child(f.getString("id"), RemoteFile(f.getString("name"), f.optString("size").toLongOrNull() ?: 0L, 0L, directory))
+                val modified = runCatching { java.time.Instant.parse(f.optString("modifiedTime")).toEpochMilli() }.getOrDefault(0L)
+                out += Child(f.getString("id"), RemoteFile(f.getString("name"), f.optString("size").toLongOrNull() ?: 0L, modified, directory))
             }
             page = json.optString("nextPageToken").takeIf { it.isNotEmpty() }
         } while (page != null)

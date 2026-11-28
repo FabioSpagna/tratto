@@ -96,7 +96,7 @@
     <string name="sync_connected">Syncing with %1$s</string>
     <string name="sync_never">Not synced yet</string>
     <string name="sync_last">Last sync: %1$s</string>
-    <string name="sync_report">Sent: %1$d · Received: %2$d · Other devices: %3$d</string>
+    <string name="sync_report">Notebooks sent: %1$d · received: %2$d · merged: %3$d</string>
     <string name="sync_now">Sync now</string>
     <string name="sync_disconnect">Disconnect</string>
     <string name="sync_webdav_title">WebDAV server or NAS</string>

@@ -1,7 +1,6 @@
 package it.tratto.notes.core.data
 
 import android.content.Context
-import android.database.sqlite.SQLiteDatabase
 import android.util.Log
 import it.tratto.notes.core.database.TrattoDatabase
 import java.io.File
@@ -33,7 +32,9 @@ object PendingRestore {
         }
         try {
             replaceDatabase(context, File(staging, DB_ENTRY))
-            forgetSyncIdentity(context)
+            // Nothing is "agreed" with the cloud any more: the next sync merges both sides as new, so an older
+            // backup never deletes notebooks that are newer in the cloud.
+            File(context.noBackupFilesDir, "sync-base").deleteRecursively()
             PREFERENCE_FILES.forEach { name ->
                 val restored = File(staging, "$PREFS_DIR$name.xml")
                 val live = File(context.dataDir, "shared_prefs/$name.xml")
@@ -45,16 +46,6 @@ object PendingRestore {
             asideFile(context).takeIf { it.exists() }?.let { replaceDatabase(context, it) }
         } finally {
             staging.deleteRecursively()
-        }
-    }
-
-    /**
-     * A restored library is a new member of the sync group (it may be restored on another tablet too): a new
-     * device id, and everything is sent and read again on the next sync (merging is idempotent).
-     */
-    private fun forgetSyncIdentity(context: Context) {
-        SQLiteDatabase.openDatabase(context.getDatabasePath(TrattoDatabase.NAME).path, null, SQLiteDatabase.OPEN_READWRITE).use { db ->
-            db.execSQL("DELETE FROM meta WHERE substr(`key`, 1, 5) = 'sync_'")
         }
     }
 

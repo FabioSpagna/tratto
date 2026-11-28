@@ -114,8 +114,8 @@ internal fun SyncSection(status: SyncStatus, googleScreen: PendingIntent?, actio
             }
             Text(stringResource(R.string.sync_connected, name), style = MaterialTheme.typography.titleSmall)
             Text(lastSyncText(status), style = MaterialTheme.typography.bodyMedium, color = colors.inkMuted)
-            status.lastReport?.takeIf { it.sent + it.received > 0 }?.let { r ->
-                Text(stringResource(R.string.sync_report, r.sent, r.received, r.devices), style = MaterialTheme.typography.bodySmall, color = colors.inkMuted)
+            status.lastReport?.takeIf { it.uploaded + it.downloaded + it.merged > 0 }?.let { r ->
+                Text(stringResource(R.string.sync_report, r.uploaded, r.downloaded, r.merged), style = MaterialTheme.typography.bodySmall, color = colors.inkMuted)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 InkButton(R.string.sync_now, enabled = !status.running, onClick = actions::syncNow)

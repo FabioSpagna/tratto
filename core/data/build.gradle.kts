@@ -10,6 +10,7 @@ android {
 dependencies {
     api(project(":core:model"))
     implementation(project(":core:ink-codec"))
+    api(project(":core:notebook-format"))
     implementation(project(":core:database"))
     api(libs.kotlinx.coroutines.core)
     implementation(libs.androidx.core.ktx)
