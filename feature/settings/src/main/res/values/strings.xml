@@ -122,6 +122,8 @@
     <string name="sync_step_clean">Delete everything</string>
     <string name="sync_choose_title">Which cloud app?</string>
     <string name="sync_choose_none">No cloud app on this tablet offers its files to other apps. Install Google Drive, Dropbox, OneDrive or Synology Drive and sign in.</string>
-    <string name="sync_choose_steps">In the window that opens:\n1. Tap ☰ at the top left.\n2. Choose %1$s.\n3. Open or create the folder \"Tratto\".\n4. Tap \"Use this folder\" and allow access.\n\nIf %1$s is not in the list, it does not let other apps use its folders.</string>
+    <string name="sync_choose_steps">In the window that opens:\n1. Tap ☰ at the top left.\n2. Choose %1$s.\n3. Open or create the folder \"Tratto\".\n4. Tap \"Use this folder\" and allow access.\n\nIf %1$s is not in the list, it does not let other apps use its folders.
+
+That window has no Cancel button: to go back without choosing, swipe in from the left or right edge of the screen.</string>
     <string name="sync_choose_open">Open</string>
 </resources>

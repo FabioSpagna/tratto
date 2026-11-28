@@ -120,6 +120,8 @@
     <string name="sync_step_clean">Cancella tutto</string>
     <string name="sync_choose_title">Quale app cloud?</string>
     <string name="sync_choose_none">Nessuna app cloud di questo tablet offre i suoi file alle altre app. Installa Google Drive, Dropbox, OneDrive o Synology Drive e accedi.</string>
-    <string name="sync_choose_steps">Nella finestra che si apre:\n1. Tocca ☰ in alto a sinistra.\n2. Scegli %1$s.\n3. Apri o crea la cartella \"Tratto\".\n4. Tocca \"Usa questa cartella\" e consenti l\'accesso.\n\nSe %1$s non è nell\'elenco, non permette alle altre app di usare le sue cartelle.</string>
+    <string name="sync_choose_steps">Nella finestra che si apre:\n1. Tocca ☰ in alto a sinistra.\n2. Scegli %1$s.\n3. Apri o crea la cartella \"Tratto\".\n4. Tocca \"Usa questa cartella\" e consenti l\'accesso.\n\nSe %1$s non è nell\'elenco, non permette alle altre app di usare le sue cartelle.
+
+Quella finestra non ha un pulsante Annulla: per tornare indietro senza scegliere, scorri dal bordo sinistro o destro dello schermo verso il centro.</string>
     <string name="sync_choose_open">Apri</string>
 </resources>
