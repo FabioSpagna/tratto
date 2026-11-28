@@ -245,6 +245,7 @@ private fun errorText(error: SyncError) = when (error) {
     SyncError.OFFLINE -> R.string.sync_error_offline
     SyncError.UNREACHABLE -> R.string.sync_error_unreachable
     SyncError.CERTIFICATE -> R.string.sync_error_certificate
+    SyncError.NOT_WEBDAV -> R.string.sync_error_not_webdav
     SyncError.ACCESS_DENIED -> R.string.sync_error_denied
     SyncError.ACCESS_LOST -> R.string.sync_error_lost
     SyncError.NO_SPACE -> R.string.sync_error_space

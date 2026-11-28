@@ -29,7 +29,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /** Why sync did not work, in terms the user can act on (shown localized). */
-enum class SyncError { OFFLINE, UNREACHABLE, CERTIFICATE, ACCESS_DENIED, ACCESS_LOST, NO_SPACE, FOLDER_UNSUITABLE, OTHER }
+enum class SyncError { OFFLINE, UNREACHABLE, CERTIFICATE, NOT_WEBDAV, ACCESS_DENIED, ACCESS_LOST, NO_SPACE, FOLDER_UNSUITABLE, OTHER }
 
 /** What the settings screen shows about sync. */
 data class SyncStatus(
@@ -188,6 +188,7 @@ class SyncManager @Inject internal constructor(
         listOf("SSL", "Certificate", "certificate", "Trust anchor").any { it in detail } -> SyncError.CERTIFICATE
         listOf("UnknownHost", "Unable to resolve", "failed to connect", "Connection refused", "timeout").any { it in detail } -> SyncError.UNREACHABLE
         "access denied" in detail -> SyncError.ACCESS_DENIED
+        "HTTP 405" in detail || "HTTP 404" in detail -> SyncError.NOT_WEBDAV
         "no space" in detail -> SyncError.NO_SPACE
         else -> null
     }

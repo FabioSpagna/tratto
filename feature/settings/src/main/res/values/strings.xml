@@ -133,4 +133,5 @@ That window has no Cancel button: to go back without choosing, swipe in from the
     <string name="sync_webdav_https_only">Only https:// addresses: with http:// the password would travel in clear.</string>
     <string name="sync_google_drive">Google Drive</string>
     <string name="sync_google_drive_account">Google Drive (%1$s)</string>
+    <string name="sync_error_not_webdav">This address is not a WebDAV folder (the server answered \"method not allowed\"). On Synology use port 5006 with the \"WebDAV Server\" package enabled, not 5001 (DSM) nor QuickConnect. An account with two-step verification cannot use WebDAV: create a user just for Tratto, with access only to its folder.</string>
 </resources>

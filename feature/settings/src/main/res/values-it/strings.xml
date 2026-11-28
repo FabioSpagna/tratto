@@ -131,4 +131,5 @@ Quella finestra non ha un pulsante Annulla: per tornare indietro senza scegliere
     <string name="sync_webdav_https_only">Solo indirizzi https://: con http:// la password viaggerebbe in chiaro.</string>
     <string name="sync_google_drive">Google Drive</string>
     <string name="sync_google_drive_account">Google Drive (%1$s)</string>
+    <string name="sync_error_not_webdav">Questo indirizzo non è una cartella WebDAV (il server ha risposto \"metodo non consentito\"). Su Synology usa la porta 5006 con il pacchetto \"WebDAV Server\" attivo, non la 5001 (DSM) né QuickConnect. Un account con verifica in due passaggi non può usare WebDAV: crea un utente solo per Tratto, con accesso solo alla sua cartella.</string>
 </resources>
