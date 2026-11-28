@@ -106,7 +106,7 @@ never touch the same files; every phase goes through qa-reviewer before the user
 | 2 | Notebooks and saving | ✅ done |
 | 3 | Handwriting recognition (lasso convert, auto-convert mode, system spell checker, text boxes, indexing) | ✅ done |
 | 4 | Search and export (FTS + typed text, highlight, vector PDF, text, share) | ✅ done |
-| 5 | Polish (pen buttons, pressure curve, paper white/black, languages, backup/restore, onboarding, color picker, library previews, gestures) | ✅ done (waiting for the user's OK to merge) |
+| 5 | Polish (pen buttons, pressure curve, paper white/black, languages, backup/restore, onboarding, color picker, library previews, gestures) | ✅ done |
 | 6 | Sync: SAF folder (Drive, OneDrive, Dropbox, Synology Drive) + WebDAV — starts with a provider spike | ⬜ |
 | 7 | Voice notes with local Whisper transcription, search in transcripts | ⬜ |
 
