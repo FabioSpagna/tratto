@@ -66,4 +66,26 @@
     <string name="export_text">Export text</string>
     <string name="message_export_failed">Export failed. Please try again.</string>
     <string name="text_done">Done</string>
+    <string name="format_bold">Bold</string>
+    <string name="format_italic">Italic</string>
+    <string name="format_heading1">Heading</string>
+    <string name="format_heading2">Subheading</string>
+    <string name="format_bullets">Bulleted list</string>
+    <!-- Menu under a doubtful (underlined) word -->
+    <string name="doubt_keep">OK</string>
+    <string name="doubt_edit">Edit</string>
+    <string name="doubt_handwriting">Back to ink</string>
+    <!-- Notice after a scribble deleted words -->
+    <plurals name="erased_words">
+        <item quantity="one">%d word deleted</item>
+        <item quantity="other">%d words deleted</item>
+    </plurals>
+    <string name="eraser_word">Whole word</string>
+    <string name="eraser_area">Area</string>
+    <string name="color_recent">Recent</string>
+    <string name="color_other">Other color…</string>
+    <string name="color_picker_area">Saturation and brightness</string>
+    <string name="color_picker_hue">Hue</string>
+    <string name="color_picker_hex">Hexadecimal color code</string>
+    <string name="color_picker_use">Use</string>
 </resources>

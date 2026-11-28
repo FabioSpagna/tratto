@@ -16,16 +16,19 @@ class AutoConvertTest {
     private fun idle() = mainDispatcher.dispatcher.scheduler.advanceUntilIdle()
 
     @Test
-    fun strokesBecomeTextAfterThePause_andSameLineIsMerged() {
-        vm.addStroke(line(page, 10f, 100f, 50f))
+    fun strokesBecomeTextAfterThePause_andTheLineIsReadAgainWhenItContinues() {
+        vm.addStroke(written(page, 10f, 100f, 50f))
         assertEquals(1, vm.state.value.document.strokesOf(page).size) // not yet: still writing
         idle()
         assertTrue(vm.state.value.document.strokesOf(page).isEmpty())
         assertEquals("ciao", vm.state.value.document.textBoxesOf(page).single().text)
 
-        vm.addStroke(line(page, 300f, 400f, 50f)) // continues the same line
+        recognizer.result = "ciao mondo" // the whole line, old and new handwriting together
+        vm.addStroke(written(page, 300f, 400f, 50f)) // continues the same line after a pause
         idle()
-        assertEquals("ciao ciao", vm.state.value.document.textBoxesOf(page).single().text)
+        val box = vm.state.value.document.textBoxesOf(page).single()
+        assertEquals("ciao mondo", box.text)
+        assertEquals(2, box.sourceStrokeIds.size)
 
         vm.undo() // back to the first word, second handwriting restored
         assertEquals("ciao", vm.state.value.document.textBoxesOf(page).single().text)
@@ -34,9 +37,9 @@ class AutoConvertTest {
 
     @Test
     fun newLineFarBelow_startsANewTextBox() {
-        vm.addStroke(line(page, 10f, 100f, 50f))
+        vm.addStroke(written(page, 10f, 100f, 50f))
         idle()
-        vm.addStroke(line(page, 10f, 100f, 600f))
+        vm.addStroke(written(page, 10f, 100f, 600f))
         idle()
         assertEquals(2, vm.state.value.document.textBoxesOf(page).size)
     }

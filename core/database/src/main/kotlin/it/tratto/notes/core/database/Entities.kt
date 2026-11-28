@@ -92,6 +92,10 @@ data class TextBoxEntity(
     @ColumnInfo(name = "font_size") val fontSize: Float,
     @ColumnInfo(name = "updated_at") val updatedAt: Long,
     @ColumnInfo(name = "deleted_at") val deletedAt: Long? = null,
+    /** Doubtful words and their other readings, one per line: "word<TAB>alt1<TAB>alt2" (v3). */
+    @ColumnInfo(defaultValue = "") val doubts: String = "",
+    /** Ids of the strokes the text was converted from, comma-separated (v3). */
+    @ColumnInfo(name = "source_strokes", defaultValue = "") val sourceStrokes: String = "",
 )
 
 /** Recognized text per handwritten line (derived data: rebuilt by the indexer, never synced). */
@@ -128,4 +132,6 @@ data class PageIndexStateEntity(
 data class NotebookWithPageCount(
     @androidx.room.Embedded val notebook: NotebookEntity,
     @ColumnInfo(name = "page_count") val pageCount: Int,
+    /** Last change to anything in the notebook (HLC). */
+    @ColumnInfo(name = "last_edit") val lastEdit: Long,
 )

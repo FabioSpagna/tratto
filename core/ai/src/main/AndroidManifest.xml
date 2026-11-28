@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!--
+            The local AI runs here: a separate process with isolatedProcess="true" has none of the app's
+            permissions (no internet, no app files). It only receives the model as an already open read-only
+            file descriptor and returns text.
+        -->
+        <service
+            android:name=".LlmService"
+            android:exported="false"
+            android:isolatedProcess="true"
+            android:process=":llm" />
+    </application>
+</manifest>

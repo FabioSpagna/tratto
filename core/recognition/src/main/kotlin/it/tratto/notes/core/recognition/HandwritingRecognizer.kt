@@ -35,4 +35,8 @@ interface HandwritingRecognizer {
      * (improves accuracy). Returns null if the model is not ready or nothing was recognized. Never on the main thread.
      */
     suspend fun recognize(strokes: List<Stroke>, preContext: String = ""): String?
+
+    /** All the recognizer's readings of [strokes], most likely first (for choosing with a dictionary). */
+    suspend fun candidates(strokes: List<Stroke>, preContext: String = ""): List<String> =
+        listOfNotNull(recognize(strokes, preContext))
 }

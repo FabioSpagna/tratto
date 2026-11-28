@@ -7,16 +7,27 @@ import androidx.room.Query
 import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
 
+/**
+ * When anything in a notebook last changed (HLC): the notebook itself, its pages, strokes or typed text. Not a
+ * column: computed, so writing never touches the notebook row (it would look like a title change to sync).
+ */
+private const val LAST_EDIT = """MAX(n.updated_at,
+    COALESCE((SELECT MAX(p.updated_at) FROM pages p WHERE p.notebook_id = n.id), 0),
+    COALESCE((SELECT MAX(s.updated_at) FROM strokes s JOIN pages p ON p.id = s.page_id WHERE p.notebook_id = n.id), 0),
+    COALESCE((SELECT MAX(t.updated_at) FROM text_boxes t JOIN pages p ON p.id = t.page_id WHERE p.notebook_id = n.id), 0))"""
+
 @Dao
 interface NotebookDao {
     @Query(
-        """SELECT n.*, (SELECT COUNT(*) FROM pages p WHERE p.notebook_id = n.id AND p.deleted_at IS NULL) AS page_count
+        """SELECT n.*, (SELECT COUNT(*) FROM pages p WHERE p.notebook_id = n.id AND p.deleted_at IS NULL) AS page_count,
+           $LAST_EDIT AS last_edit
            FROM notebooks n WHERE n.deleted_at IS NULL ORDER BY n.sort_order""",
     )
     fun observeActive(): Flow<List<NotebookWithPageCount>>
 
     @Query(
-        """SELECT n.*, (SELECT COUNT(*) FROM pages p WHERE p.notebook_id = n.id AND p.deleted_at IS NULL) AS page_count
+        """SELECT n.*, (SELECT COUNT(*) FROM pages p WHERE p.notebook_id = n.id AND p.deleted_at IS NULL) AS page_count,
+           $LAST_EDIT AS last_edit
            FROM notebooks n WHERE n.deleted_at IS NOT NULL ORDER BY n.deleted_at DESC""",
     )
     fun observeTrashed(): Flow<List<NotebookWithPageCount>>
@@ -72,6 +83,10 @@ interface StrokeDao {
 
     @Query("UPDATE strokes SET deleted_at = NULL, updated_at = :hlc WHERE id IN (:ids)")
     suspend fun restore(ids: List<String>, hlc: Long)
+
+    /** Strokes by id, deleted ones included (handwriting brought back after a conversion). */
+    @Query("SELECT * FROM strokes WHERE id IN (:ids) ORDER BY z")
+    suspend fun strokesByIds(ids: List<String>): List<StrokeEntity>
 
     @Query("SELECT id FROM strokes WHERE id IN (:ids)")
     suspend fun existingIds(ids: List<String>): List<String>

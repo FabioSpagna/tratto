@@ -2,6 +2,7 @@ package it.tratto.notes.feature.editor.document
 
 import it.tratto.notes.core.inkcodec.EraserCircle
 import it.tratto.notes.feature.editor.line
+import it.tratto.notes.feature.editor.written
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -26,6 +27,17 @@ class EraseSessionTest {
         val edit = session.toEdit(document.strokesOf(page))
         assertEquals(listOf(hit), edit.removed)
         assertTrue(edit.added.isEmpty())
+    }
+
+    @Test
+    fun word_removesTheWholeWordTouched() {
+        val word = listOf(written(page, 100f, 120f, 200f), written(page, 124f, 160f, 200f))
+        val other = written(page, 220f, 300f, 200f)
+        document = document.apply(Edit(page, emptyList(), word + other))
+        val session = EraseSession(page, EraserMode.WORD) { 0L }
+        erase(session, 104f, 201f)
+        assertEquals(listOf(other), document.strokesOf(page))
+        assertEquals(word.toSet(), session.toEdit(document.strokesOf(page)).removed.toSet())
     }
 
     @Test

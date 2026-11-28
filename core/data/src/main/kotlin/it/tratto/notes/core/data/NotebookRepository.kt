@@ -6,6 +6,7 @@ import it.tratto.notes.core.model.Page
 import it.tratto.notes.core.model.PageBackground
 import it.tratto.notes.core.model.PageId
 import it.tratto.notes.core.model.Stroke
+import it.tratto.notes.core.model.StrokeId
 import it.tratto.notes.core.model.TextBox
 import it.tratto.notes.core.model.TextBoxId
 import kotlinx.coroutines.flow.Flow
@@ -39,6 +40,9 @@ data class NotebookContent(val pages: List<Page>, val strokes: Map<PageId, List<
 interface NotebookContentRepository {
     /** Loads and decodes the notebook off the main thread; creates a first page if the notebook has none. */
     suspend fun load(id: NotebookId): NotebookContent
+
+    /** Strokes by id, deleted ones included (handwriting brought back after a conversion), oldest first. */
+    suspend fun strokes(ids: List<StrokeId>): List<Stroke>
 
     fun saveStrokeEdit(pageId: PageId, removed: List<Stroke>, added: List<Stroke>)
     fun addPage(notebookId: NotebookId, page: Page, afterPageId: PageId?)

@@ -25,3 +25,8 @@ fun line(pageId: PageId, x0: Float, x1: Float, y: Float, tool: ToolType = ToolTy
         z = z,
     )
 }
+
+/** A handwritten-looking word on [pageId]: a zigzag from x0 to x1, 30 units tall below [y] (not a flat line). */
+fun written(pageId: PageId, x0: Float, x1: Float, y: Float): Stroke = line(pageId, x0, x1, y).let { s ->
+    s.copy(points = StrokePoints(s.points.xs, FloatArray(s.points.size) { if (it % 2 == 0) y else y + 30f }, s.points.timesMillis, s.points.pressures))
+}

@@ -29,6 +29,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import it.tratto.notes.core.designsystem.theme.TrattoTheme
 import it.tratto.notes.core.model.PageBackground
@@ -52,7 +53,7 @@ private val backgroundLabels = listOf(
     PageBackground.DOTTED to R.string.paper_dotted,
 )
 
-/** Minimal, semi-transparent top bar: back, notebook name, page number, page menu. */
+/** One slim top bar: back, notebook name, the tools ([tools] slot), model status, page number, page menu. */
 @Composable
 internal fun EditorTopBar(
     title: String,
@@ -65,13 +66,14 @@ internal fun EditorTopBar(
     onToggleAutoConvert: () -> Unit,
     onModelClick: () -> Unit,
     onBack: () -> Unit,
+    tools: @Composable () -> Unit,
 ) {
     val colors = TrattoTheme.colors
     var menuOpen by remember { mutableStateOf(false) }
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(colors.paper.copy(alpha = 0.9f))
+            .background(colors.paper)
             .statusBarsPadding()
             .height(56.dp)
             .padding(horizontal = 4.dp),
@@ -81,7 +83,16 @@ internal fun EditorTopBar(
             Icon(painterResource(DesignR.drawable.ic_arrow_back), stringResource(R.string.action_back), tint = colors.ink)
         }
         Spacer(Modifier.width(4.dp))
-        Text(title, style = MaterialTheme.typography.titleLarge, color = colors.ink, modifier = Modifier.weight(1f))
+        Text(
+            title,
+            style = MaterialTheme.typography.titleLarge,
+            color = colors.ink,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f).padding(end = 8.dp),
+        )
+        tools()
+        Spacer(Modifier.width(8.dp))
         TextButton(onClick = onModelClick) {
             Text(modelLabel, style = MaterialTheme.typography.labelMedium, color = colors.inkMuted)
         }

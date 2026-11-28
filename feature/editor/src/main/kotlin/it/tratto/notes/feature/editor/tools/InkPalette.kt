@@ -29,6 +29,11 @@ object InkPalette {
         InkColor(0x597CC7F2, R.string.color_light_blue),
     )
 
+    /** [argb] at the highlighters' opacity. */
+    fun asHighlighter(argb: Int): Int = (argb and 0x00FFFFFF) or HIGHLIGHTER_ALPHA
+
+    private const val HIGHLIGHTER_ALPHA = 0x59000000
+
     /** Localized name of a palette color, or null for a custom color. */
     @StringRes
     fun nameOf(argb: Int): Int? = (inks + highlighters).firstOrNull { it.argb == argb }?.nameRes

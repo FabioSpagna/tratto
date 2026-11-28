@@ -21,9 +21,12 @@ import javax.inject.Singleton
         NotebookEntity::class, PageEntity::class, StrokeEntity::class, ChangeLogEntity::class, MetaEntity::class,
         TextBoxEntity::class, RecognizedSegmentEntity::class, SegmentFtsEntity::class, PageIndexStateEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = true,
-    autoMigrations = [AutoMigration(from = 1, to = 2)], // v2: text boxes, recognized segments, FTS index
+    autoMigrations = [
+        AutoMigration(from = 1, to = 2), // v2: text boxes, recognized segments, FTS index
+        AutoMigration(from = 2, to = 3), // v3: text box doubts and source strokes
+    ],
 )
 abstract class TrattoDatabase : RoomDatabase() {
     abstract fun textBoxDao(): TextBoxDao

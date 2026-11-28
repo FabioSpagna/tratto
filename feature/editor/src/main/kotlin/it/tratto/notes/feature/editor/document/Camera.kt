@@ -22,8 +22,11 @@ data class Camera(val zoom: Float = 1f, val left: Float = -MARGIN, val top: Floa
         return Camera(newZoom, focusWorldX - focusX / newScale, focusWorldY - focusY / newScale)
     }
 
-    /** Keeps some document always visible: no scrolling into empty space beyond the margins. */
-    fun clamped(viewWidth: Int, viewHeight: Int, documentWidth: Float, documentHeight: Float): Camera {
+    /**
+     * Keeps some document always visible: no scrolling into empty space beyond the margins. The vertical range is
+     * [contentTop, contentTop + documentHeight] (one page when pages are turned one at a time).
+     */
+    fun clamped(viewWidth: Int, viewHeight: Int, documentWidth: Float, documentHeight: Float, contentTop: Float = 0f): Camera {
         val scale = scale(viewWidth, documentWidth)
         val visibleW = viewWidth / scale
         val visibleH = viewHeight / scale
@@ -33,7 +36,7 @@ data class Camera(val zoom: Float = 1f, val left: Float = -MARGIN, val top: Floa
             left.coerceIn(-MARGIN, documentWidth + MARGIN - visibleW)
         }
         val maxTop = (documentHeight + MARGIN - visibleH).coerceAtLeast(-MARGIN)
-        return copy(left = newLeft, top = top.coerceIn(-MARGIN, maxTop))
+        return copy(left = newLeft, top = contentTop + (top - contentTop).coerceIn(-MARGIN, maxTop))
     }
 
     companion object {

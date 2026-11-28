@@ -66,4 +66,27 @@
     <string name="export_text">Esporta testo</string>
     <string name="message_export_failed">Esportazione non riuscita. Riprova.</string>
     <string name="text_done">Fine</string>
+    <string name="format_bold">Grassetto</string>
+    <string name="format_italic">Corsivo</string>
+    <string name="format_heading1">Titolo</string>
+    <string name="format_heading2">Sottotitolo</string>
+    <string name="format_bullets">Elenco puntato</string>
+    <!-- Menu under a doubtful (underlined) word -->
+    <string name="doubt_keep">Va bene</string>
+    <string name="doubt_edit">Modifica</string>
+    <string name="doubt_handwriting">Torna a mano</string>
+    <!-- Avviso dopo che uno scarabocchio ha cancellato parole -->
+    <plurals name="erased_words">
+        <item quantity="one">%d parola cancellata</item>
+        <item quantity="many">%d parole cancellate</item>
+        <item quantity="other">%d parole cancellate</item>
+    </plurals>
+    <string name="eraser_word">Parola intera</string>
+    <string name="eraser_area">Area</string>
+    <string name="color_recent">Recenti</string>
+    <string name="color_other">Altro colore…</string>
+    <string name="color_picker_area">Saturazione e luminosità</string>
+    <string name="color_picker_hue">Tonalità</string>
+    <string name="color_picker_hex">Codice esadecimale del colore</string>
+    <string name="color_picker_use">Usa</string>
 </resources>

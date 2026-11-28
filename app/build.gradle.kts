@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.tratto.android.application)
     alias(libs.plugins.tratto.android.compose)
@@ -10,8 +12,8 @@ android {
 
     defaultConfig {
         applicationId = "it.tratto.notes"
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.5.0"
     }
 
     buildFeatures {
@@ -23,21 +25,46 @@ android {
         generateLocaleConfig = true
     }
 
+    // Release signing from keystore.properties (never committed): storeFile, storePassword, keyAlias, keyPassword.
+    val keystore = rootProject.file("keystore.properties").takeIf { it.exists() }?.let { file ->
+        Properties().apply { file.inputStream().use { load(it) } }
+    }
+    signingConfigs {
+        if (keystore != null) {
+            create("release") {
+                storeFile = rootProject.file(keystore.getProperty("storeFile"))
+                storePassword = keystore.getProperty("storePassword")
+                keyAlias = keystore.getProperty("keyAlias")
+                keyPassword = keystore.getProperty("keyPassword")
+            }
+        }
+    }
+
+    // The local AI loads the CPU variant of llama.cpp that fits the device from the native library folder,
+    // so native libraries are extracted at install time.
+    packaging {
+        jniLibs { useLegacyPackaging = true }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
+            signingConfigs.findByName("release")?.let { signingConfig = it }
+            // Native symbol tables for readable crash reports in the Play Console.
+            ndk { debugSymbolLevel = "SYMBOL_TABLE" }
         }
     }
 }
 
 dependencies {
     implementation(project(":core:designsystem"))
+    implementation(project(":core:data"))
     implementation(project(":feature:editor"))
     implementation(project(":feature:library"))
     implementation(project(":feature:settings"))
-    implementation(project(":feature:search"))
+    implementation(project(":feature:search"))
 
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.navigation3.runtime)

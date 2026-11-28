@@ -12,6 +12,7 @@ import it.tratto.notes.core.model.Page
 import it.tratto.notes.core.model.PageBackground
 import it.tratto.notes.core.model.PageId
 import it.tratto.notes.core.model.Stroke
+import it.tratto.notes.core.model.StrokeId
 import it.tratto.notes.core.model.TextBox
 import it.tratto.notes.core.model.TextBoxId
 import android.util.Log
@@ -67,6 +68,13 @@ internal class OfflineNotebookContentRepository @Inject constructor(
                 textBoxes = boxRows.map { it.toModel() }.groupBy { it.pageId },
             )
         }
+    }
+
+    override suspend fun strokes(ids: List<StrokeId>): List<Stroke> {
+        if (ids.isEmpty()) return emptyList()
+        flush()
+        val rows = strokes.strokesByIds(ids.map { it.value.toString() })
+        return withContext(Dispatchers.Default) { rows.map { it.toModel() } }
     }
 
     override fun saveStrokeEdit(pageId: PageId, removed: List<Stroke>, added: List<Stroke>) = enqueue {

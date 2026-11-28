@@ -2,18 +2,12 @@ package it.tratto.notes.core.export
 
 import android.content.Context
 import android.content.Intent
-import android.graphics.Canvas
-import android.graphics.Color
-import android.graphics.Paint
-import android.graphics.Path
 import android.graphics.pdf.PdfDocument
-import android.text.StaticLayout
-import android.text.TextPaint
 import androidx.core.content.FileProvider
 import androidx.core.content.res.ResourcesCompat
-import androidx.core.graphics.withTranslation
 import dagger.Binds
 import dagger.Module
+import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
@@ -21,13 +15,10 @@ import it.tratto.notes.core.data.NotebookContentRepository
 import it.tratto.notes.core.data.NotebookRepository
 import it.tratto.notes.core.data.RecognitionIndexRepository
 import it.tratto.notes.core.model.NotebookId
-import it.tratto.notes.core.model.Page
 import it.tratto.notes.core.model.PageId
-import it.tratto.notes.core.model.Stroke
-import it.tratto.notes.core.model.TextBox
-import it.tratto.notes.core.model.ToolType
 import java.io.File
 import javax.inject.Inject
+import javax.inject.Singleton
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
@@ -49,9 +40,8 @@ internal class AndroidNotebookExporter @Inject constructor(
     private val content: NotebookContentRepository,
     private val notebooks: NotebookRepository,
     private val index: RecognitionIndexRepository,
+    private val painter: PagePainter,
 ) : NotebookExporter {
-
-    private val typeface by lazy { ResourcesCompat.getFont(context, it.tratto.notes.core.designsystem.R.font.inter_variable) }
 
     override suspend fun exportPdf(notebookId: NotebookId, pageIds: List<PageId>?): File = withContext(Dispatchers.Default) {
         val notebook = content.load(notebookId)
@@ -60,7 +50,7 @@ internal class AndroidNotebookExporter @Inject constructor(
         try {
             pages.forEachIndexed { i, page ->
                 val pdfPage = pdf.startPage(PdfDocument.PageInfo.Builder(A4_WIDTH_PT, A4_HEIGHT_PT, i + 1).create())
-                drawPage(pdfPage.canvas, page, notebook.strokes[page.id].orEmpty(), notebook.textBoxes[page.id].orEmpty())
+                painter.draw(pdfPage.canvas, page, notebook.strokes[page.id].orEmpty(), notebook.textBoxes[page.id].orEmpty(), A4_WIDTH_PT / page.width)
                 pdf.finishPage(pdfPage)
             }
             val file = exportFile(notebookId, "pdf")
@@ -98,49 +88,6 @@ internal class AndroidNotebookExporter @Inject constructor(
         return Intent.createChooser(send, context.getString(R.string.export_share_title))
     }
 
-    private fun drawPage(canvas: Canvas, page: Page, strokes: List<Stroke>, textBoxes: List<TextBox>) {
-        canvas.drawColor(Color.WHITE)
-        canvas.scale(A4_WIDTH_PT / page.width, A4_WIDTH_PT / page.width)
-        strokes.filter { it.tool.drawnUnderInk }.forEach { drawStroke(canvas, it) }
-        strokes.filterNot { it.tool.drawnUnderInk }.forEach { drawStroke(canvas, it) }
-        textBoxes.forEach { drawText(canvas, it) }
-    }
-
-    /** Strokes as vector polylines; pressure pens use the average pressure for the width. */
-    private fun drawStroke(canvas: Canvas, stroke: Stroke) {
-        val p = stroke.points
-        val pressure = p.pressures?.average()?.toFloat() ?: 1f
-        val width = if (stroke.tool == ToolType.BALLPOINT) stroke.size * (0.4f + 0.8f * pressure) else stroke.size
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = stroke.colorArgb
-            style = Paint.Style.STROKE
-            strokeWidth = width
-            strokeCap = if (stroke.tool == ToolType.HIGHLIGHTER) Paint.Cap.SQUARE else Paint.Cap.ROUND
-            strokeJoin = Paint.Join.ROUND
-        }
-        if (p.size == 1) {
-            canvas.drawPoint(p.xs[0], p.ys[0], paint)
-            return
-        }
-        val path = Path().apply {
-            moveTo(p.xs[0], p.ys[0])
-            for (i in 1 until p.size) lineTo(p.xs[i], p.ys[i])
-        }
-        canvas.drawPath(path, paint)
-    }
-
-    private fun drawText(canvas: Canvas, box: TextBox) {
-        val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = INK
-            textSize = box.fontSize
-            typeface = this@AndroidNotebookExporter.typeface
-        }
-        val layout = StaticLayout.Builder.obtain(box.text, 0, box.text.length, paint, box.width.toInt().coerceAtLeast(1))
-            .setLineSpacing(0f, 1.15f)
-            .build()
-        canvas.withTranslation(box.x, box.y) { layout.draw(this) }
-    }
-
     private suspend fun exportFile(notebookId: NotebookId, extension: String): File {
         val title = notebooks.observeTitle(notebookId).first().orEmpty().ifBlank { "Tratto" }
         val safe = title.replace(Regex("[^\\p{L}\\p{N} _-]"), "").trim().ifEmpty { "Tratto" }
@@ -151,7 +98,6 @@ internal class AndroidNotebookExporter @Inject constructor(
     private companion object {
         const val A4_WIDTH_PT = 595
         const val A4_HEIGHT_PT = 842
-        const val INK = 0xFF1A1A1A.toInt()
     }
 }
 
@@ -160,4 +106,18 @@ internal class AndroidNotebookExporter @Inject constructor(
 internal abstract class ExportModule {
     @Binds
     abstract fun exporter(impl: AndroidNotebookExporter): NotebookExporter
+
+    @Binds
+    abstract fun metrics(impl: TextBoxTypesetter): TextBoxMetrics
+
+    @Binds
+    abstract fun thumbnails(impl: CachedPageThumbnails): PageThumbnails
+
+    companion object {
+        /** One typesetter with the bundled Inter font, shared by the export and the editor. */
+        @Provides
+        @Singleton
+        fun typesetter(@ApplicationContext context: Context): TextBoxTypesetter =
+            TextBoxTypesetter(ResourcesCompat.getFont(context, it.tratto.notes.core.designsystem.R.font.inter_variable))
+    }
 }

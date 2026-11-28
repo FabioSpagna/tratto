@@ -34,7 +34,7 @@ internal object InkAdapter {
         if (darkPaper && colorArgb == InkPalette.BLACK) darkInkArgb else colorArgb
 
     /** Builds a renderable Ink stroke from a domain stroke, in page coordinates. */
-    fun toInkStroke(stroke: Stroke, displayColorArgb: Int): InkStroke {
+    fun toInkStroke(stroke: Stroke, displayColorArgb: Int, pressure: PressureMapping): InkStroke {
         val p = stroke.points
         val batch = MutableStrokeInputBatch()
         for (i in 0 until p.size) {
@@ -43,7 +43,7 @@ internal object InkAdapter {
                 x = p.xs[i],
                 y = p.ys[i],
                 elapsedTimeMillis = p.timesMillis[i],
-                pressure = p.pressures?.get(i) ?: StrokeInput.NO_PRESSURE,
+                pressure = p.pressures?.get(i)?.let(pressure::map) ?: StrokeInput.NO_PRESSURE,
                 tiltRadians = p.tilts?.get(i) ?: StrokeInput.NO_TILT,
                 orientationRadians = p.orientations?.get(i) ?: StrokeInput.NO_ORIENTATION,
             )
@@ -51,8 +51,11 @@ internal object InkAdapter {
         return InkStroke(brush(stroke.tool, displayColorArgb, stroke.size), batch)
     }
 
-    /** Reads the raw samples of a finished Ink stroke (world coordinates) into page coordinates. */
-    fun toPoints(inputs: StrokeInputBatch, pageTop: Float): StrokePoints {
+    /**
+     * Reads the samples of a finished Ink stroke (world coordinates) into page coordinates, with the raw pressure
+     * ([pressure] was applied to the wet stroke; it is undone here so the database keeps what the pen measured).
+     */
+    fun toPoints(inputs: StrokeInputBatch, pageTop: Float, pressure: PressureMapping): StrokePoints {
         val n = inputs.size
         val xs = FloatArray(n)
         val ys = FloatArray(n)
@@ -67,7 +70,7 @@ internal object InkAdapter {
             xs[i] = input.x
             ys[i] = input.y - pageTop
             times[i] = input.elapsedTimeMillis - t0
-            pressures?.set(i, input.pressure)
+            pressures?.set(i, pressure.unmap(input.pressure))
             tilts?.set(i, input.tiltRadians)
             orientations?.set(i, input.orientationRadians)
         }

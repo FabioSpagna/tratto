@@ -44,4 +44,17 @@ class SelectionGeometryTest {
         assertEquals(listOf(l1a, dot, l1b), lines[0])
         assertEquals(listOf(l2), lines[1])
     }
+
+    @Test
+    fun groupIntoLines_accentAboveTheWordJoinsItsLine() {
+        // "più": letters 40 tall, the accent written afterwards, entirely above the letters.
+        val p = stroke(10f, 100f, 40f, 140f)
+        val i = stroke(45f, 110f, 55f, 140f)
+        val u = stroke(60f, 110f, 90f, 140f)
+        val accent = stroke(70f, 88f, 78f, 98f)
+        val next = stroke(10f, 200f, 90f, 240f)
+        val lines = SelectionGeometry.groupIntoLines(listOf(p, i, u, accent, next))
+        assertEquals(2, lines.size)
+        assertEquals(listOf(p, i, u, accent), lines[0])
+    }
 }

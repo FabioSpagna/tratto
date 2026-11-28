@@ -19,6 +19,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -46,6 +51,8 @@ internal fun ToolPanel(
     onSelectSize: (ToolType, Int) -> Unit,
     onSelectEraserMode: (EraserMode) -> Unit,
     modifier: Modifier = Modifier,
+    recentColors: List<Int> = emptyList(),
+    onPickCustomColor: (ToolType, Int) -> Unit = onSelectColor,
 ) {
     val colors = TrattoTheme.colors
     Box(
@@ -56,19 +63,29 @@ internal fun ToolPanel(
             .padding(8.dp),
     ) {
         when (panel) {
-            ToolbarPanel.COLOR -> ColorPanel(tools, onSelectColor)
+            ToolbarPanel.COLOR -> ColorPanel(tools, recentColors, onSelectColor, onPickCustomColor)
             ToolbarPanel.SIZE -> SizePanel(tools, onSelectSize)
             ToolbarPanel.ERASER -> EraserPanel(tools.eraserMode, onSelectEraserMode)
         }
     }
 }
 
+/** The curated palette, the colors picked freely last ("Recent") and "Other color…" with the free picker. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ColorPanel(tools: ToolState, onSelectColor: (ToolType, Int) -> Unit) {
+private fun ColorPanel(tools: ToolState, recent: List<Int>, onSelectColor: (ToolType, Int) -> Unit, onPickCustom: (ToolType, Int) -> Unit) {
     val type = tools.drawType
     val current = tools.settingOf(type).colorArgb
     val palette = if (type == ToolType.HIGHLIGHTER) InkPalette.highlighters else InkPalette.inks
+    var picking by rememberSaveable { mutableStateOf(false) }
+    val colors = TrattoTheme.colors
+    if (picking) {
+        ColorPicker(current or 0xFF000000.toInt(), onPick = { argb ->
+            picking = false
+            onPickCustom(type, if (type == ToolType.HIGHLIGHTER) InkPalette.asHighlighter(argb) else argb)
+        }, onCancel = { picking = false })
+        return
+    }
     Column(Modifier.width((48 * 4).dp)) {
         FlowRow(Modifier.selectableGroup(), maxItemsInEachRow = 4) {
             palette.forEach { color ->
@@ -77,6 +94,16 @@ private fun ColorPanel(tools: ToolState, onSelectColor: (ToolType, Int) -> Unit)
                 }
             }
         }
+        val recentForTool = recent.map { if (type == ToolType.HIGHLIGHTER) InkPalette.asHighlighter(it) else it }.distinct()
+        if (recentForTool.isNotEmpty()) {
+            Text(stringResource(R.string.color_recent), style = MaterialTheme.typography.labelMedium, color = colors.inkMuted, modifier = Modifier.padding(start = 8.dp, top = 4.dp))
+            FlowRow(Modifier.selectableGroup(), maxItemsInEachRow = 4) {
+                recentForTool.forEach { argb ->
+                    Swatch(argb, "#" + Integer.toHexString(argb and 0xFFFFFF).padStart(6, '0'), selected = argb == current) { onSelectColor(type, argb) }
+                }
+            }
+        }
+        TextButton(onClick = { picking = true }) { Text(stringResource(R.string.color_other), color = colors.ink) }
     }
 }
 
@@ -136,6 +163,8 @@ private fun EraserPanel(mode: EraserMode, onSelect: (EraserMode) -> Unit) {
             onSelect(EraserMode.WHOLE_STROKE)
         }
         EraserOption(stringResource(R.string.eraser_partial), mode == EraserMode.PARTIAL) { onSelect(EraserMode.PARTIAL) }
+        EraserOption(stringResource(R.string.eraser_word), mode == EraserMode.WORD) { onSelect(EraserMode.WORD) }
+        EraserOption(stringResource(R.string.eraser_area), mode == EraserMode.AREA) { onSelect(EraserMode.AREA) }
     }
 }
 

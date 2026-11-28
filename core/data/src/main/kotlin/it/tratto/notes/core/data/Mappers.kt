@@ -23,7 +23,7 @@ internal fun NotebookWithPageCount.toModel() = Notebook(
     title = notebook.title,
     coverArgb = notebook.coverArgb,
     createdAtMillis = notebook.createdAt,
-    updatedAtMillis = HybridClock.millisOf(notebook.updatedAt),
+    updatedAtMillis = HybridClock.millisOf(lastEdit),
     deletedAtMillis = notebook.deletedAt?.let(HybridClock::millisOf),
     pageCount = pageCount,
 )
@@ -74,6 +74,8 @@ internal fun TextBoxEntity.toModel() = TextBox(
     width = width,
     text = text,
     fontSize = fontSize,
+    doubts = decodeDoubts(doubts),
+    sourceStrokeIds = sourceStrokes.split(',').filter { it.isNotEmpty() }.map { StrokeId(UUID.fromString(it)) },
 )
 
 internal fun TextBox.toEntity(hlc: Long) = TextBoxEntity(
@@ -85,4 +87,16 @@ internal fun TextBox.toEntity(hlc: Long) = TextBoxEntity(
     text = text,
     fontSize = fontSize,
     updatedAt = hlc,
+    doubts = encodeDoubts(doubts),
+    sourceStrokes = sourceStrokeIds.joinToString(",") { it.value.toString() },
 )
+
+/** "word<TAB>alt1<TAB>alt2" per line; words never contain tabs or line breaks. */
+internal fun encodeDoubts(doubts: Map<String, List<String>>): String =
+    doubts.entries.joinToString("\n") { (word, alternatives) -> (listOf(word) + alternatives).joinToString("\t") }
+
+internal fun decodeDoubts(encoded: String): Map<String, List<String>> =
+    encoded.lineSequence().filter { it.isNotEmpty() }.associate { line ->
+        val parts = line.split('\t')
+        parts.first() to parts.drop(1)
+    }
