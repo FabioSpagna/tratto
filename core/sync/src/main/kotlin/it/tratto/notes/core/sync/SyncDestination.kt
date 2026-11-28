@@ -16,6 +16,9 @@ sealed interface SyncDestination {
     /** A folder of a cloud app picked with the system picker; [label] names the app for the user. */
     data class Folder(val treeUri: String, val label: String) : SyncDestination
 
+    /** Google Drive through its API, signed in as [account] (a "Tratto" folder in My Drive). */
+    data class GoogleDrive(val account: String) : SyncDestination
+
     /** A WebDAV folder; the password is kept encrypted by [SyncDestinationStore]. */
     data class WebDav(val url: String, val user: String) : SyncDestination {
         val label: String get() = url.substringAfter("://").substringBefore('/')
@@ -24,11 +27,12 @@ sealed interface SyncDestination {
 
 /** Saves the destination; a WebDAV password is encrypted with a key that never leaves the Android Keystore. */
 internal class SyncDestinationStore(context: Context) {
-    private val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    private val prefs by lazy { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
 
     fun load(): SyncDestination? = when (prefs.getString(KEY_KIND, null)) {
         KIND_FOLDER -> SyncDestination.Folder(prefs.getString(KEY_URI, "").orEmpty(), prefs.getString(KEY_LABEL, "").orEmpty())
         KIND_WEBDAV -> SyncDestination.WebDav(prefs.getString(KEY_URL, "").orEmpty(), prefs.getString(KEY_USER, "").orEmpty())
+        KIND_GDRIVE -> SyncDestination.GoogleDrive(prefs.getString(KEY_ACCOUNT, "").orEmpty())
         else -> null
     }
 
@@ -41,6 +45,10 @@ internal class SyncDestinationStore(context: Context) {
                 putString(KEY_KIND, KIND_FOLDER)
                 putString(KEY_URI, destination.treeUri)
                 putString(KEY_LABEL, destination.label)
+            }
+            is SyncDestination.GoogleDrive -> {
+                putString(KEY_KIND, KIND_GDRIVE)
+                putString(KEY_ACCOUNT, destination.account)
             }
             is SyncDestination.WebDav -> {
                 putString(KEY_KIND, KIND_WEBDAV)
@@ -95,6 +103,8 @@ internal class SyncDestinationStore(context: Context) {
         const val KEY_LAST_SYNC = "last_sync"
         const val KIND_FOLDER = "folder"
         const val KIND_WEBDAV = "webdav"
+        const val KIND_GDRIVE = "google_drive"
+        const val KEY_ACCOUNT = "account"
         const val KEYSTORE = "AndroidKeyStore"
         const val KEY_ALIAS = "tratto_sync"
         const val TRANSFORMATION = "AES/GCM/NoPadding"

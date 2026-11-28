@@ -126,4 +126,9 @@ Quella finestra non ha un pulsante Annulla: per tornare indietro senza scegliere
     <string name="sync_choose_open">Apri</string>
     <string name="sync_choose_use_webdav">%1$s non permette alle altre app di usare le sue cartelle, ma Tratto può sincronizzarsi direttamente con il tuo NAS Synology tramite WebDAV: installa \"WebDAV Server\" in DSM (Centro pacchetti), poi inserisci indirizzo del NAS, utente e password.</string>
     <string name="sync_choose_unsupported">%1$s non permette alle altre app di usare le sue cartelle, quindi Tratto non può sincronizzarsi lì. Usa Google Drive o un server WebDAV.</string>
+    <string name="sync_error_unreachable">Il server non risponde a quell\'indirizzo. Controlla indirizzo e porta (WebDAV di Synology in HTTPS: 5006) e che il tablet sia su una rete che raggiunge il NAS.</string>
+    <string name="sync_error_certificate">Il certificato di sicurezza del server non è affidabile. Su Synology: Pannello di controllo › Sicurezza › Certificato, aggiungi un certificato gratuito Let\'s Encrypt (per esempio per l\'indirizzo tuonome.synology.me) e usa quell\'indirizzo.</string>
+    <string name="sync_webdav_https_only">Solo indirizzi https://: con http:// la password viaggerebbe in chiaro.</string>
+    <string name="sync_google_drive">Google Drive</string>
+    <string name="sync_google_drive_account">Google Drive (%1$s)</string>
 </resources>

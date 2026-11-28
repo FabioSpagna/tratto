@@ -1,7 +1,12 @@
 package it.tratto.notes.feature.settings
 
 import android.content.Context
+import android.app.PendingIntent
 import android.net.Uri
+import androidx.activity.result.IntentSenderRequest
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.runtime.LaunchedEffect
 import android.text.format.DateUtils
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -55,6 +60,8 @@ internal fun providerName(context: Context, tree: Uri): String {
 
 /** What the sync section can ask for. */
 internal interface SyncActions {
+    fun startGoogleDrive()
+    fun googleDriveResult(data: android.content.Intent?)
     fun connectFolder(tree: Uri, label: String)
     fun connectWebDav(url: String, user: String, password: String)
     fun syncNow()
@@ -65,14 +72,21 @@ internal interface SyncActions {
  * Sync (docs/SYNC.md): a folder of a cloud app (Google Drive, Dropbox, OneDrive, DS file, Nextcloud…) or a WebDAV
  * server / NAS. When connected: where to, when last, "Sync now" and "Disconnect". Errors in plain words.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun SyncSection(status: SyncStatus, actions: SyncActions) {
+internal fun SyncSection(status: SyncStatus, googleScreen: PendingIntent?, actions: SyncActions) {
     val colors = TrattoTheme.colors
     val context = LocalContext.current
     var choosing by rememberSaveable { mutableStateOf(false) }
     var webDav by rememberSaveable { mutableStateOf(false) }
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         uri?.let { actions.connectFolder(it, providerName(context, it)) }
+    }
+    val google = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
+        actions.googleDriveResult(result.data)
+    }
+    LaunchedEffect(googleScreen) {
+        googleScreen?.let { google.launch(IntentSenderRequest.Builder(it.intentSender).build()) }
     }
     if (choosing) {
         CloudAppChooser(
@@ -87,14 +101,16 @@ internal fun SyncSection(status: SyncStatus, actions: SyncActions) {
         val destination = status.destination
         if (destination == null) {
             Text(stringResource(R.string.sync_hint), style = MaterialTheme.typography.bodySmall, color = colors.inkMuted)
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                InkButton(R.string.sync_choose_cloud, enabled = !status.running) { choosing = true }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                InkButton(R.string.sync_google_drive, enabled = !status.running, onClick = actions::startGoogleDrive)
                 InkButton(R.string.sync_choose_webdav, enabled = !status.running) { webDav = true }
+                InkButton(R.string.sync_choose_cloud, enabled = !status.running) { choosing = true }
             }
         } else {
             val name = when (destination) {
                 is SyncDestination.Folder -> destination.label
                 is SyncDestination.WebDav -> destination.label
+                is SyncDestination.GoogleDrive -> stringResource(R.string.sync_google_drive_account, destination.account)
             }
             Text(stringResource(R.string.sync_connected, name), style = MaterialTheme.typography.titleSmall)
             Text(lastSyncText(status), style = MaterialTheme.typography.bodyMedium, color = colors.inkMuted)
@@ -144,10 +160,12 @@ private fun InkButton(label: Int, enabled: Boolean = true, onClick: () -> Unit) 
 @Composable
 private fun WebDavDialog(onConnect: (String, String, String) -> Unit, onDismiss: () -> Unit) {
     val colors = TrattoTheme.colors
-    var url by rememberSaveable { mutableStateOf("https://") }
+    var url by rememberSaveable { mutableStateOf("") }
     var user by rememberSaveable { mutableStateOf("") }
     var password by remember { mutableStateOf("") } // never saved in the instance state
-    val valid = url.startsWith("https://") && url.length > "https://x".length && user.isNotBlank() && password.isNotEmpty()
+    // An address typed without "https://" gets it; plain http is not allowed (passwords would travel in clear).
+    val address = if ("://" in url) url else "https://$url"
+    val valid = address.startsWith("https://") && address.length > "https://x".length && user.isNotBlank() && password.isNotEmpty()
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = colors.paper,
@@ -161,10 +179,13 @@ private fun WebDavDialog(onConnect: (String, String, String) -> Unit, onDismiss:
                 OutlinedTextField(user, { user = it }, label = { Text(stringResource(R.string.sync_webdav_user)) }, singleLine = true)
                 OutlinedTextField(password, { password = it }, label = { Text(stringResource(R.string.sync_webdav_password)) }, singleLine = true,
                     visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
+                if (address.startsWith("http://")) {
+                    Text(stringResource(R.string.sync_webdav_https_only), style = MaterialTheme.typography.bodySmall, color = colors.danger)
+                }
             }
         },
         confirmButton = {
-            TextButton(onClick = { onConnect(url, user, password) }, enabled = valid) { Text(stringResource(R.string.sync_webdav_connect), color = colors.ink) }
+            TextButton(onClick = { onConnect(address, user, password) }, enabled = valid) { Text(stringResource(R.string.sync_webdav_connect), color = colors.ink) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_back), color = colors.inkMuted) } },
     )
@@ -222,6 +243,8 @@ private fun CloudAppChooser(onOpen: () -> Unit, onWebDav: () -> Unit, onDismiss:
 
 private fun errorText(error: SyncError) = when (error) {
     SyncError.OFFLINE -> R.string.sync_error_offline
+    SyncError.UNREACHABLE -> R.string.sync_error_unreachable
+    SyncError.CERTIFICATE -> R.string.sync_error_certificate
     SyncError.ACCESS_DENIED -> R.string.sync_error_denied
     SyncError.ACCESS_LOST -> R.string.sync_error_lost
     SyncError.NO_SPACE -> R.string.sync_error_space

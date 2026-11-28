@@ -128,4 +128,9 @@ That window has no Cancel button: to go back without choosing, swipe in from the
     <string name="sync_choose_open">Open</string>
     <string name="sync_choose_use_webdav">%1$s does not let other apps use its folders, but Tratto can sync directly with your Synology NAS through WebDAV: install \"WebDAV Server\" in DSM (Package Center), then enter the NAS address, user and password.</string>
     <string name="sync_choose_unsupported">%1$s does not let other apps use its folders, so Tratto cannot sync with it. Use Google Drive or a WebDAV server instead.</string>
+    <string name="sync_error_unreachable">The server cannot be reached at that address. Check the address and port (Synology WebDAV over HTTPS: 5006) and that the tablet is on a network that reaches the NAS.</string>
+    <string name="sync_error_certificate">The server\'s security certificate is not trusted. On Synology: Control Panel › Security › Certificate, add a free Let\'s Encrypt certificate (e.g. for your yourname.synology.me address) and use that address.</string>
+    <string name="sync_webdav_https_only">Only https:// addresses: with http:// the password would travel in clear.</string>
+    <string name="sync_google_drive">Google Drive</string>
+    <string name="sync_google_drive_account">Google Drive (%1$s)</string>
 </resources>

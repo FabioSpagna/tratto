@@ -29,7 +29,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /** Why sync did not work, in terms the user can act on (shown localized). */
-enum class SyncError { OFFLINE, ACCESS_DENIED, ACCESS_LOST, NO_SPACE, FOLDER_UNSUITABLE, OTHER }
+enum class SyncError { OFFLINE, UNREACHABLE, CERTIFICATE, ACCESS_DENIED, ACCESS_LOST, NO_SPACE, FOLDER_UNSUITABLE, OTHER }
 
 /** What the settings screen shows about sync. */
 data class SyncStatus(
@@ -52,6 +52,7 @@ class SyncManager @Inject internal constructor(
     @ApplicationScope private val scope: CoroutineScope,
     private val store: RoomSyncStore,
     private val content: NotebookContentRepository,
+    private val googleAuth: GoogleDriveAuth,
 ) {
     private val destinations = SyncDestinationStore(context)
     private val mutex = Mutex()
@@ -89,6 +90,25 @@ class SyncManager @Inject internal constructor(
         SafFolderTransport(context.contentResolver, tree)
     }
 
+    /** Google authorized Drive access ([result] from [GoogleDriveAuth]): finds the account, tries the folder, connects. */
+    fun connectGoogleDrive(result: com.google.android.gms.auth.api.identity.AuthorizationResult) {
+        val first = result.accessToken ?: return _status.update { it.copy(error = SyncError.ACCESS_DENIED) }
+        scope.launch {
+            val account = withContext(Dispatchers.IO) { runCatching { GoogleDriveTransport({ first }).accountEmail() } }
+                .getOrElse { e ->
+                    Log.w(TAG, "Drive account not read", e)
+                    return@launch _status.update { it.copy(error = errorOf(e) ?: SyncError.OTHER) }
+                }
+            connect(SyncDestination.GoogleDrive(account), password = null) { GoogleDriveTransport({ googleAuth.token(account) }) }
+        }
+    }
+
+    /** Google sign-in could not start or was refused (logged; shown as an access problem). */
+    fun googleSignInFailed(e: Throwable?) {
+        Log.w(TAG, "Google sign-in failed", e)
+        _status.update { it.copy(running = false, error = SyncError.ACCESS_DENIED) }
+    }
+
     fun connectWebDav(url: String, user: String, password: String) =
         connect(SyncDestination.WebDav(url.trim(), user.trim()), password) { WebDavTransport(url.trim(), user.trim(), password) }
 
@@ -101,7 +121,8 @@ class SyncManager @Inject internal constructor(
                 // Sync never replaces files, so a provider that lists replaced files late is fine.
                 if (steps == null || steps.any { !it.ok && it.step != ProbeStep.Step.OVERWRITE }) {
                     Log.w(TAG, "destination refused: ${steps ?: trial.exceptionOrNull()}")
-                    _status.update { it.copy(running = false, error = errorOf(trial.exceptionOrNull()) ?: SyncError.FOLDER_UNSUITABLE, failedTrial = steps.orEmpty()) }
+                    val error = errorOf(trial.exceptionOrNull()) ?: steps.orEmpty().firstOrNull { !it.ok }?.let { errorOfDetail(it.detail) } ?: SyncError.FOLDER_UNSUITABLE
+                    _status.update { it.copy(running = false, error = error, failedTrial = steps.orEmpty()) }
                     return@withLock
                 }
                 withContext(Dispatchers.IO) { destinations.save(destination, password) }
@@ -158,11 +179,23 @@ class SyncManager @Inject internal constructor(
     private fun transport(): SyncTransport? = when (val d = destinations.load()) {
         is SyncDestination.Folder -> SafFolderTransport(context.contentResolver, d.treeUri.toUri())
         is SyncDestination.WebDav -> destinations.password()?.let { WebDavTransport(d.url, d.user, it) }
+        is SyncDestination.GoogleDrive -> GoogleDriveTransport({ googleAuth.token(d.account) })
         null -> null
+    }
+
+    /** The trial reports failures as text: recognize the ones the user can fix. */
+    private fun errorOfDetail(detail: String): SyncError? = when {
+        listOf("SSL", "Certificate", "certificate", "Trust anchor").any { it in detail } -> SyncError.CERTIFICATE
+        listOf("UnknownHost", "Unable to resolve", "failed to connect", "Connection refused", "timeout").any { it in detail } -> SyncError.UNREACHABLE
+        "access denied" in detail -> SyncError.ACCESS_DENIED
+        "no space" in detail -> SyncError.NO_SPACE
+        else -> null
     }
 
     private fun errorOf(e: Throwable?): SyncError? = when {
         e == null -> null
+        e is AuthorizationNeeded || e.cause is AuthorizationNeeded -> SyncError.ACCESS_LOST
+        e is javax.net.ssl.SSLException || e.cause is javax.net.ssl.SSLException -> SyncError.CERTIFICATE
         e is SecurityException || e.cause is SecurityException -> SyncError.ACCESS_LOST
         e is TransportException && (e.httpCode == 401 || e.httpCode == 403) -> SyncError.ACCESS_DENIED
         e is TransportException && e.httpCode == 507 -> SyncError.NO_SPACE
