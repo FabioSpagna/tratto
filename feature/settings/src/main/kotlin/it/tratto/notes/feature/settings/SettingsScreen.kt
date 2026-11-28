@@ -154,13 +154,16 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = hiltViewMo
     val language by viewModel.recognitionLanguage.collectAsStateWithLifecycle()
     val colors = TrattoTheme.colors
     Surface(Modifier.fillMaxSize(), color = colors.paper) {
-        Column(Modifier.safeDrawingPadding().verticalScroll(rememberScrollState())) {
+        Column(Modifier.safeDrawingPadding()) {
+            // The bar stays at the top while the settings scroll under it.
             Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onBack) {
                     Icon(painterResource(DesignR.drawable.ic_arrow_back), stringResource(R.string.action_back), tint = colors.ink)
                 }
                 Text(stringResource(R.string.settings_title), style = MaterialTheme.typography.headlineSmall)
             }
+            HorizontalDivider(color = colors.hairline)
+            Column(Modifier.verticalScroll(rememberScrollState())) {
             ChoiceSection(R.string.settings_paper, paperOptions, paper, viewModel::setPaperTheme, hint = R.string.settings_paper_hint)
             SwitchRow(R.string.settings_auto_convert, R.string.settings_auto_convert_hint, autoConvert, viewModel::setAutoConvert)
             SwitchRow(R.string.settings_strike, R.string.settings_strike_hint, strike, viewModel::setStrikeToErase)
@@ -183,6 +186,7 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = hiltViewMo
                 Text(stringResource(R.string.intro_again), color = colors.ink)
             }
             InfoSection()
+            }
         }
     }
 }
