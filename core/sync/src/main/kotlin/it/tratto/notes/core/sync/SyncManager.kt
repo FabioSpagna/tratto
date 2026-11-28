@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.util.Log
+import androidx.core.net.toUri
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
@@ -97,7 +98,8 @@ class SyncManager @Inject internal constructor(
                 _status.update { it.copy(running = true, error = null, failedTrial = emptyList()) }
                 val trial = withContext(Dispatchers.IO) { runCatching { TransportProbe.run(transport()) } }
                 val steps = trial.getOrNull()
-                if (steps == null || steps.any { !it.ok }) {
+                // Sync never replaces files, so a provider that lists replaced files late is fine.
+                if (steps == null || steps.any { !it.ok && it.step != ProbeStep.Step.OVERWRITE }) {
                     Log.w(TAG, "destination refused: ${steps ?: trial.exceptionOrNull()}")
                     _status.update { it.copy(running = false, error = errorOf(trial.exceptionOrNull()) ?: SyncError.FOLDER_UNSUITABLE, failedTrial = steps.orEmpty()) }
                     return@withLock
@@ -116,7 +118,7 @@ class SyncManager @Inject internal constructor(
                 (destinations.load() as? SyncDestination.Folder)?.let { folder ->
                     runCatching {
                         context.contentResolver.releasePersistableUriPermission(
-                            Uri.parse(folder.treeUri), Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+                            folder.treeUri.toUri(), Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
                         )
                     }
                 }
@@ -154,7 +156,7 @@ class SyncManager @Inject internal constructor(
     }
 
     private fun transport(): SyncTransport? = when (val d = destinations.load()) {
-        is SyncDestination.Folder -> SafFolderTransport(context.contentResolver, Uri.parse(d.treeUri))
+        is SyncDestination.Folder -> SafFolderTransport(context.contentResolver, d.treeUri.toUri())
         is SyncDestination.WebDav -> destinations.password()?.let { WebDavTransport(d.url, d.user, it) }
         null -> null
     }
