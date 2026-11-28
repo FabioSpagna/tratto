@@ -11,6 +11,12 @@ dependencies {
     api(project(":core:model"))
     implementation(libs.androidx.core.ktx)
     api(libs.kotlinx.coroutines.core)
+    implementation(project(":core:database"))
+    implementation(project(":core:data"))
+    implementation(libs.okhttp)
+    implementation(libs.androidx.lifecycle.process)
 
     testImplementation(libs.junit)
+    testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.okhttp.mockwebserver)
 }

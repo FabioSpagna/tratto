@@ -61,6 +61,7 @@ android {
 dependencies {
     implementation(project(":core:designsystem"))
     implementation(project(":core:data"))
+    implementation(project(":core:sync"))
     implementation(project(":feature:editor"))
     implementation(project(":feature:library"))
     implementation(project(":feature:settings"))

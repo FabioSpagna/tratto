@@ -6,7 +6,7 @@ import java.io.IOException
 data class RemoteFile(val name: String, val size: Long, val modifiedMillis: Long, val isDirectory: Boolean)
 
 /** The remote side cannot be reached or refused the operation (no network, permission revoked, quota…). */
-class TransportException(message: String, cause: Throwable? = null) : IOException(message, cause)
+class TransportException(message: String, cause: Throwable? = null, val httpCode: Int? = null) : IOException(message, cause)
 
 /**
  * Where sync files live (docs/SYNC.md): a folder of a cloud app chosen with the system picker, later WebDAV.

@@ -52,6 +52,10 @@ interface NotebookDao {
 
     @Query("SELECT id FROM notebooks WHERE deleted_at IS NOT NULL")
     suspend fun trashedIds(): List<String>
+
+    /** Every notebook, deleted ones included (sync). */
+    @Query("SELECT * FROM notebooks")
+    suspend fun all(): List<NotebookEntity>
 }
 
 @Dao
@@ -64,6 +68,10 @@ interface PageDao {
 
     @Upsert
     suspend fun upsert(page: PageEntity)
+
+    /** Every page, deleted ones included (sync). */
+    @Query("SELECT * FROM pages")
+    suspend fun all(): List<PageEntity>
 }
 
 @Dao
@@ -90,12 +98,29 @@ interface StrokeDao {
 
     @Query("SELECT id FROM strokes WHERE id IN (:ids)")
     suspend fun existingIds(ids: List<String>): List<String>
+
+    @Query("SELECT * FROM strokes WHERE id = :id")
+    suspend fun get(id: String): StrokeEntity?
+
+    /** Every stroke, deleted ones included (first sync of a library). */
+    @Query("SELECT * FROM strokes")
+    suspend fun all(): List<StrokeEntity>
+
+    /** Sync only: a stroke as another device has it (strokes are never edited here, only inserted or deleted). */
+    @Upsert
+    suspend fun upsert(stroke: StrokeEntity)
 }
 
 @Dao
 interface ChangeLogDao {
     @Insert
     suspend fun insert(changes: List<ChangeLogEntity>)
+
+    @Query("SELECT * FROM change_log WHERE seq > :after ORDER BY seq")
+    suspend fun since(after: Long): List<ChangeLogEntity>
+
+    @Query("SELECT MAX(seq) FROM change_log")
+    suspend fun maxSeq(): Long?
 }
 
 @Dao

@@ -32,6 +32,13 @@ interface TextBoxDao {
 
     @Query("UPDATE text_boxes SET deleted_at = :hlc, updated_at = :hlc WHERE id = :id")
     suspend fun markDeleted(id: String, hlc: Long)
+
+    @Query("SELECT * FROM text_boxes WHERE id = :id")
+    suspend fun get(id: String): TextBoxEntity?
+
+    /** Every text box, deleted ones included (sync). */
+    @Query("SELECT * FROM text_boxes")
+    suspend fun all(): List<TextBoxEntity>
 }
 
 /** A search hit: the matching line and where it is (page_index = position of the page in its notebook). */
