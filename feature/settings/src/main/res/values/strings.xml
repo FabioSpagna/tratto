@@ -126,4 +126,6 @@
 
 That window has no Cancel button: to go back without choosing, swipe in from the left or right edge of the screen.</string>
     <string name="sync_choose_open">Open</string>
+    <string name="sync_choose_use_webdav">%1$s does not let other apps use its folders, but Tratto can sync directly with your Synology NAS through WebDAV: install \"WebDAV Server\" in DSM (Package Center), then enter the NAS address, user and password.</string>
+    <string name="sync_choose_unsupported">%1$s does not let other apps use its folders, so Tratto cannot sync with it. Use Google Drive or a WebDAV server instead.</string>
 </resources>

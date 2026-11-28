@@ -74,7 +74,13 @@ internal fun SyncSection(status: SyncStatus, actions: SyncActions) {
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         uri?.let { actions.connectFolder(it, providerName(context, it)) }
     }
-    if (choosing) CloudAppChooser(onOpen = { choosing = false; pick.launch(null) }, onDismiss = { choosing = false })
+    if (choosing) {
+        CloudAppChooser(
+            onOpen = { choosing = false; pick.launch(null) },
+            onWebDav = { choosing = false; webDav = true },
+            onDismiss = { choosing = false },
+        )
+    }
     if (webDav) WebDavDialog(onConnect = { url, user, password -> webDav = false; actions.connectWebDav(url, user, password) }, onDismiss = { webDav = false })
 
     Column(Modifier.padding(horizontal = 24.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -169,7 +175,7 @@ private fun WebDavDialog(onConnect: (String, String, String) -> Unit, onDismiss:
  * are in its side menu). Apps that do not offer folders simply do not show up there.
  */
 @Composable
-private fun CloudAppChooser(onOpen: () -> Unit, onDismiss: () -> Unit) {
+private fun CloudAppChooser(onOpen: () -> Unit, onWebDav: () -> Unit, onDismiss: () -> Unit) {
     val colors = TrattoTheme.colors
     val context = LocalContext.current
     val apps = remember { installedCloudApps(context) }
@@ -194,12 +200,21 @@ private fun CloudAppChooser(onOpen: () -> Unit, onDismiss: () -> Unit) {
                         }
                     }
                 } else {
-                    Text(stringResource(R.string.sync_choose_steps, app.label), style = MaterialTheme.typography.bodyLarge)
+                    val text = when (folderSupport(app.packageName)) {
+                        FolderSupport.PICKER -> stringResource(R.string.sync_choose_steps, app.label)
+                        FolderSupport.WEBDAV -> stringResource(R.string.sync_choose_use_webdav, app.label)
+                        FolderSupport.NONE -> stringResource(R.string.sync_choose_unsupported, app.label)
+                    }
+                    Text(text, style = MaterialTheme.typography.bodyLarge)
                 }
             }
         },
         confirmButton = {
-            if (chosen != null) TextButton(onClick = onOpen) { Text(stringResource(R.string.sync_choose_open), color = colors.ink) }
+            when (chosen?.let { folderSupport(it.packageName) }) {
+                FolderSupport.PICKER -> TextButton(onClick = onOpen) { Text(stringResource(R.string.sync_choose_open), color = colors.ink) }
+                FolderSupport.WEBDAV -> TextButton(onClick = onWebDav) { Text(stringResource(R.string.sync_choose_webdav), color = colors.ink) }
+                FolderSupport.NONE, null -> Unit
+            }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_back), color = colors.inkMuted) } },
     )

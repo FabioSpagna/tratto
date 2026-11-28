@@ -23,6 +23,19 @@ internal fun installedCloudApps(context: Context): List<CloudApp> {
         .sortedBy { it.label.lowercase() }
 }
 
+/** How Tratto can sync with an app's files. */
+internal enum class FolderSupport { PICKER, WEBDAV, NONE }
+
+/**
+ * Apps known (tried on the test tablet) not to offer folders to the system picker: the Synology apps are
+ * reached directly on the NAS through WebDAV instead; OneDrive and Dropbox would need their own APIs.
+ */
+internal fun folderSupport(packageName: String): FolderSupport = when (packageName) {
+    "com.synology.dsdrive", "com.synology.DSfile" -> FolderSupport.WEBDAV
+    "com.microsoft.skydrive", "com.dropbox.android" -> FolderSupport.NONE
+    else -> FolderSupport.PICKER
+}
+
 /** Preinstalled on many devices but real cloud apps. */
 private val KNOWN_CLOUD = setOf("com.google.android.apps.docs", "com.microsoft.skydrive", "com.dropbox.android")
 
