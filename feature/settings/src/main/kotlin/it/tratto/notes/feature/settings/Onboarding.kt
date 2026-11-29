@@ -50,15 +50,27 @@ import javax.inject.Inject
 @HiltViewModel
 class OnboardingViewModel @Inject constructor(private val settings: AppSettings) : ViewModel() {
     val done = settings.onboardingDone
+    val termsAccepted = settings.termsAccepted
     fun finish() = settings.setOnboardingDone()
+    fun acceptTerms() = settings.acceptTerms()
 }
 
-/** Shows the short introduction over [content] the first time the app starts (docs: ROADMAP phase 5). */
+/**
+ * Over [content]: the first-start notice until it is accepted (nothing else is shown before), then the short
+ * introduction the first time (docs: ROADMAP phase 5).
+ */
 @Composable
 fun OnboardingGate(viewModel: OnboardingViewModel = hiltViewModel(), content: @Composable () -> Unit) {
     val done by viewModel.done.collectAsStateWithLifecycle()
-    content()
-    if (!done) OnboardingScreen(onFinish = viewModel::finish)
+    val accepted by viewModel.termsAccepted.collectAsStateWithLifecycle()
+    when (accepted) {
+        null -> Surface(Modifier.fillMaxSize(), color = TrattoTheme.colors.paper) {} // settings not read yet
+        false -> TermsScreen(onAccept = viewModel::acceptTerms)
+        true -> {
+            content()
+            if (!done) OnboardingScreen(onFinish = viewModel::finish)
+        }
+    }
 }
 
 private class IntroPage(val title: Int, val lines: List<Int>, val drawing: DrawScope.(ink: Color, accent: Color, danger: Color) -> Unit)

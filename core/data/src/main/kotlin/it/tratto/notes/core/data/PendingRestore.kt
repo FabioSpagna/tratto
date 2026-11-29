@@ -32,6 +32,9 @@ object PendingRestore {
         }
         try {
             replaceDatabase(context, File(staging, DB_ENTRY))
+            // Nothing is "agreed" with the cloud any more: the next sync merges both sides as new, so an older
+            // backup never deletes notebooks that are newer in the cloud.
+            File(context.noBackupFilesDir, "sync-base").deleteRecursively()
             PREFERENCE_FILES.forEach { name ->
                 val restored = File(staging, "$PREFS_DIR$name.xml")
                 val live = File(context.dataDir, "shared_prefs/$name.xml")

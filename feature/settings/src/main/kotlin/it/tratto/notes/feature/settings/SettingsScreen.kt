@@ -34,6 +34,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.TextButton
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import android.text.format.Formatter
 import it.tratto.notes.core.ai.LocalAiState
 import it.tratto.notes.core.ai.PinnedModel
@@ -49,6 +50,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dagger.hilt.android.lifecycle.HiltViewModel
 import it.tratto.notes.core.data.AppSettings
 import it.tratto.notes.core.data.BackupManager
+import it.tratto.notes.core.sync.SyncManager
 import android.net.Uri
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -71,7 +73,18 @@ class SettingsViewModel @Inject constructor(
     private val settings: AppSettings,
     val localAi: LocalAi,
     private val backups: BackupManager,
-) : ViewModel() {
+    private val sync: SyncManager,
+) : ViewModel(), SyncActions {
+    val syncStatus = sync.status
+
+    override fun connectFile(file: Uri) = sync.connectFile(file)
+
+    override fun connectSynology(address: String, user: String, password: String, folder: String, code: String?, certificate: String?) =
+        sync.connectSynology(address, user, password, folder, code, certificate)
+    override fun connectWebDav(url: String, user: String, password: String) = sync.connectWebDav(url, user, password)
+    override fun syncNow() = sync.syncNow()
+    override fun disconnect() = sync.disconnect()
+
     private val _backup = MutableStateFlow<BackupStatus>(BackupStatus.Idle)
     val backup: StateFlow<BackupStatus> = _backup.asStateFlow()
 
@@ -146,13 +159,16 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = hiltViewMo
     val language by viewModel.recognitionLanguage.collectAsStateWithLifecycle()
     val colors = TrattoTheme.colors
     Surface(Modifier.fillMaxSize(), color = colors.paper) {
-        Column(Modifier.safeDrawingPadding().verticalScroll(rememberScrollState())) {
+        Column(Modifier.safeDrawingPadding()) {
+            // The bar stays at the top while the settings scroll under it.
             Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onBack) {
                     Icon(painterResource(DesignR.drawable.ic_arrow_back), stringResource(R.string.action_back), tint = colors.ink)
                 }
                 Text(stringResource(R.string.settings_title), style = MaterialTheme.typography.headlineSmall)
             }
+            HorizontalDivider(color = colors.hairline)
+            Column(Modifier.verticalScroll(rememberScrollState())) {
             ChoiceSection(R.string.settings_paper, paperOptions, paper, viewModel::setPaperTheme, hint = R.string.settings_paper_hint)
             SwitchRow(R.string.settings_auto_convert, R.string.settings_auto_convert_hint, autoConvert, viewModel::setAutoConvert)
             SwitchRow(R.string.settings_strike, R.string.settings_strike_hint, strike, viewModel::setStrikeToErase)
@@ -164,6 +180,9 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = hiltViewMo
             SectionTitle(R.string.settings_section_language)
             ChoiceSection(R.string.settings_writing_language, languageOptions, language, viewModel::setRecognitionLanguage, hint = R.string.settings_writing_language_hint)
             AppLanguageSection()
+            SectionTitle(R.string.sync_title)
+            val syncStatus by viewModel.syncStatus.collectAsStateWithLifecycle()
+            SyncSection(syncStatus, viewModel)
             SectionTitle(R.string.backup_title)
             val backupStatus by viewModel.backup.collectAsStateWithLifecycle()
             BackupSection(backupStatus, viewModel::backupTo, viewModel::restoreFrom, viewModel::dismissBackupStatus)
@@ -172,6 +191,7 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = hiltViewMo
                 Text(stringResource(R.string.intro_again), color = colors.ink)
             }
             InfoSection()
+            }
         }
     }
 }
@@ -214,9 +234,27 @@ private fun InfoSection() {
         HorizontalDivider(color = colors.hairline)
         Spacer(Modifier.height(16.dp))
         Text(stringResource(R.string.info_title), style = MaterialTheme.typography.titleLarge)
+        AboutBlock()
         InfoBlock(R.string.info_data_title, R.string.info_data_local, R.string.info_data_network, R.string.info_data_mlkit)
         InfoBlock(R.string.info_ai_title, R.string.info_ai_recognition, R.string.info_ai_dictionary, R.string.info_ai_local)
         InfoBlock(R.string.info_licenses_title, R.string.info_licenses)
+    }
+}
+
+/** Version (beta), author, open-source license without warranty, source code, name and logo. */
+@Composable
+private fun AboutBlock() {
+    val context = LocalContext.current
+    val links = LocalUriHandler.current
+    val version = remember { runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull().orEmpty() }
+    InfoBlock(R.string.about_title)
+    Text(stringResource(R.string.about_version, version), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(vertical = 4.dp))
+    listOf(R.string.about_copyright, R.string.about_license, R.string.about_warranty, R.string.about_name).forEach {
+        Text(stringResource(it), style = MaterialTheme.typography.bodyMedium, color = TrattoTheme.colors.inkMuted, modifier = Modifier.padding(vertical = 4.dp))
+    }
+    Row {
+        TextButton(onClick = { links.openUri(SOURCE_URL) }) { Text(stringResource(R.string.terms_source), color = TrattoTheme.colors.ink) }
+        TextButton(onClick = { links.openUri(LICENSE_URL) }) { Text(stringResource(R.string.terms_read_license), color = TrattoTheme.colors.ink) }
     }
 }
 

@@ -63,6 +63,13 @@ interface AppSettings {
     val onboardingDone: StateFlow<Boolean>
     fun setOnboardingDone(done: Boolean = true)
 
+    /**
+     * The first-start notice (open source, beta, no warranty) was accepted in its current version; null while
+     * not read yet.
+     */
+    val termsAccepted: StateFlow<Boolean?>
+    fun acceptTerms()
+
     /** Ink colors picked freely, most recent first (at most [MAX_RECENT_COLORS]). */
     val recentColors: StateFlow<List<Int>>
     fun addRecentColor(argb: Int)
@@ -96,6 +103,8 @@ internal class SharedAppSettings @Inject constructor(
     // Assumed done until read, so the introduction never flashes for someone who has seen it.
     private val _onboardingDone = MutableStateFlow(true)
     override val onboardingDone: StateFlow<Boolean> = _onboardingDone.asStateFlow()
+    private val _termsAccepted = MutableStateFlow<Boolean?>(null)
+    override val termsAccepted: StateFlow<Boolean?> = _termsAccepted.asStateFlow()
     private val _recentColors = MutableStateFlow(emptyList<Int>())
     override val recentColors: StateFlow<List<Int>> = _recentColors.asStateFlow()
 
@@ -110,6 +119,7 @@ internal class SharedAppSettings @Inject constructor(
             _sideButton.value = enumOf(prefs.getString(KEY_SIDE_BUTTON, null), SideButtonAction.ERASER)
             _pressureCurve.value = enumOf(prefs.getString(KEY_PRESSURE, null), PressureCurve.NORMAL)
             _onboardingDone.value = prefs.getBoolean(KEY_ONBOARDING, false)
+            _termsAccepted.value = prefs.getInt(KEY_TERMS, 0) >= TERMS_VERSION
             _recentColors.value = prefs.getString(KEY_RECENT_COLORS, "").orEmpty().split(',').mapNotNull { it.toIntOrNull() }
         }
     }
@@ -129,6 +139,8 @@ internal class SharedAppSettings @Inject constructor(
     override fun setSideButton(action: SideButtonAction) = store(_sideButton, action) { putString(KEY_SIDE_BUTTON, it.name) }
 
     override fun setPressureCurve(curve: PressureCurve) = store(_pressureCurve, curve) { putString(KEY_PRESSURE, it.name) }
+
+    override fun acceptTerms() = store(_termsAccepted, true) { putInt(KEY_TERMS, TERMS_VERSION) }
 
     override fun setOnboardingDone(done: Boolean) = store(_onboardingDone, done) { putBoolean(KEY_ONBOARDING, it) }
 
@@ -155,6 +167,9 @@ internal class SharedAppSettings @Inject constructor(
         const val KEY_SIDE_BUTTON = "pen_side_button"
         const val KEY_PRESSURE = "pressure_curve"
         const val KEY_ONBOARDING = "onboarding_done"
+        const val KEY_TERMS = "terms_version"
+        /** Raise when the notice changes in substance: everyone is asked to accept it again. */
+        const val TERMS_VERSION = 1
         const val KEY_RECENT_COLORS = "recent_colors"
     }
 }

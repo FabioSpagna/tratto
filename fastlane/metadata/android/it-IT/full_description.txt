@@ -1,0 +1,32 @@
+Tratto è un quaderno digitale per tablet con pennino attivo. Pagine che sembrano carta, una penna che risponde subito, e la tua scrittura che diventa testo ricercabile – tutto sul tablet, senza account e senza pubblicità.
+
+✍️ SCRIVERE COME SU CARTA
+• Inchiostro a bassa latenza, con pressione e inclinazione del pennino
+• Strumenti: fineliner, penna a sfera, pennarello, evidenziatore, gomma, lazo
+• Tavolozza di colori curata, selettore libero e colori recenti
+• Curva di pressione regolabile, tasti del pennino configurabili (es. doppio tocco = gomma)
+• Pagine A4 a scorrimento continuo, bianche, a righe o a quadretti; foglio bianco o nero
+• Il palmo appoggiato non lascia segni; con le dita scorri e fai zoom
+
+🔤 DALLA SCRITTURA AL TESTO, OFFLINE
+• Converti una selezione col lazo, oppure lascia attiva la conversione automatica riga per riga
+• Italiano e inglese; il modello di riconoscimento si scarica solo dopo la tua conferma
+• Un dizionario integrato sceglie la lettura più sensata e impara i nomi che correggi
+• AI locale facoltativa che rilegge la frase intera: gira sul tablet, isolata, senza internet
+• Gesti naturali: scarabocchia su una parola per cancellarla, tieni premuto per selezionarla, scrivi sopra per correggerla
+
+🔎 TROVA ED ESPORTA
+• Ricerca in tutti i quaderni, anche nel testo scritto a mano, con evidenziazione
+• Esporta in PDF vettoriale o in testo e condividi con qualsiasi app
+• Copertine con l'anteprima della prima pagina
+
+🔒 I TUOI DATI RESTANO TUOI
+• Funziona offline: niente account, niente server nostri, niente pubblicità né analisi
+• Backup e ripristino in un file che scegli tu, con verifica di integrità
+• Sincronizzazione (beta) tramite un file nel tuo cloud o NAS (Google Drive, Synology…), in formato aperto: SVG + Markdown
+
+💻 OPEN SOURCE
+Tratto è software libero con licenza GPL-3.0: il codice è su GitHub e i contributi sono benvenuti.
+Funziona su qualsiasi tablet Android 12+ con pennino attivo (Samsung S Pen, Lenovo Tab Pen, Xiaomi, OnePlus…), anche in multi-finestra e Samsung DeX.
+
+App in beta: segnala problemi e idee su GitHub.

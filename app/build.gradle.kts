@@ -12,8 +12,9 @@ android {
 
     defaultConfig {
         applicationId = "it.tratto.notes"
-        versionCode = 2
-        versionName = "0.5.0"
+        // The release workflow passes -PversionCode/-PversionName (from the run number and the tag).
+        versionCode = providers.gradleProperty("versionCode").orNull?.toInt() ?: 2
+        versionName = providers.gradleProperty("versionName").orNull ?: "0.5.0"
     }
 
     buildFeatures {
@@ -30,6 +31,12 @@ android {
         Properties().apply { file.inputStream().use { load(it) } }
     }
     signingConfigs {
+        // The shared debug key (never committed: CI writes it from a repository secret, a computer copies it
+        // there) makes a debug build from anywhere install over the app on the tablet and keep its data.
+        // Without it the usual per-computer debug key is used.
+        rootProject.file("signing/debug.keystore").takeIf { it.exists() }?.let { shared ->
+            getByName("debug") { storeFile = shared }
+        }
         if (keystore != null) {
             create("release") {
                 storeFile = rootProject.file(keystore.getProperty("storeFile"))
@@ -61,6 +68,7 @@ android {
 dependencies {
     implementation(project(":core:designsystem"))
     implementation(project(":core:data"))
+    implementation(project(":core:sync"))
     implementation(project(":feature:editor"))
     implementation(project(":feature:library"))
     implementation(project(":feature:settings"))

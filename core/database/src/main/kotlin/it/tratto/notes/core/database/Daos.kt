@@ -52,6 +52,10 @@ interface NotebookDao {
 
     @Query("SELECT id FROM notebooks WHERE deleted_at IS NOT NULL")
     suspend fun trashedIds(): List<String>
+
+    /** Every notebook, deleted ones included (sync). */
+    @Query("SELECT * FROM notebooks")
+    suspend fun all(): List<NotebookEntity>
 }
 
 @Dao
@@ -90,6 +94,10 @@ interface StrokeDao {
 
     @Query("SELECT id FROM strokes WHERE id IN (:ids)")
     suspend fun existingIds(ids: List<String>): List<String>
+
+    /** Sync only: a stroke as another device has it (strokes are never edited here, only inserted or deleted). */
+    @Upsert
+    suspend fun upsert(stroke: StrokeEntity)
 }
 
 @Dao
