@@ -27,4 +27,3 @@ captures/
 
 # Claude local settings
 .claude/settings.local.json
-!signing/debug.keystore

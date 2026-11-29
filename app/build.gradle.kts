@@ -30,10 +30,11 @@ android {
         Properties().apply { file.inputStream().use { load(it) } }
     }
     signingConfigs {
-        // One debug key in the repo (private, debug only, standard passwords): a debug build from any computer or
-        // CI installs over the one on the tablet and keeps its data.
-        getByName("debug") {
-            storeFile = rootProject.file("signing/debug.keystore")
+        // The shared debug key (never committed: CI writes it from a repository secret, a computer copies it
+        // there) makes a debug build from anywhere install over the app on the tablet and keep its data.
+        // Without it the usual per-computer debug key is used.
+        rootProject.file("signing/debug.keystore").takeIf { it.exists() }?.let { shared ->
+            getByName("debug") { storeFile = shared }
         }
         if (keystore != null) {
             create("release") {
