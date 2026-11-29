@@ -149,6 +149,8 @@ class FakeSettings(auto: Boolean = false) : AppSettings {
     override fun setPressureCurve(curve: PressureCurve) { pressureCurve.value = curve }
     override val onboardingDone = MutableStateFlow(true)
     override fun setOnboardingDone(done: Boolean) { onboardingDone.value = done }
+    override val termsAccepted = MutableStateFlow<Boolean?>(true)
+    override fun acceptTerms() { termsAccepted.value = true }
     override val recentColors = MutableStateFlow(emptyList<Int>())
     override fun addRecentColor(argb: Int) { recentColors.value = (listOf(argb) + (recentColors.value - argb)).take(AppSettings.MAX_RECENT_COLORS) }
 }

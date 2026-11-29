@@ -34,6 +34,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.TextButton
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import android.text.format.Formatter
 import it.tratto.notes.core.ai.LocalAiState
 import it.tratto.notes.core.ai.PinnedModel
@@ -233,9 +234,27 @@ private fun InfoSection() {
         HorizontalDivider(color = colors.hairline)
         Spacer(Modifier.height(16.dp))
         Text(stringResource(R.string.info_title), style = MaterialTheme.typography.titleLarge)
+        AboutBlock()
         InfoBlock(R.string.info_data_title, R.string.info_data_local, R.string.info_data_network, R.string.info_data_mlkit)
         InfoBlock(R.string.info_ai_title, R.string.info_ai_recognition, R.string.info_ai_dictionary, R.string.info_ai_local)
         InfoBlock(R.string.info_licenses_title, R.string.info_licenses)
+    }
+}
+
+/** Version (beta), author, open-source license without warranty, source code, name and logo. */
+@Composable
+private fun AboutBlock() {
+    val context = LocalContext.current
+    val links = LocalUriHandler.current
+    val version = remember { runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull().orEmpty() }
+    InfoBlock(R.string.about_title)
+    Text(stringResource(R.string.about_version, version), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(vertical = 4.dp))
+    listOf(R.string.about_copyright, R.string.about_license, R.string.about_warranty, R.string.about_name).forEach {
+        Text(stringResource(it), style = MaterialTheme.typography.bodyMedium, color = TrattoTheme.colors.inkMuted, modifier = Modifier.padding(vertical = 4.dp))
+    }
+    Row {
+        TextButton(onClick = { links.openUri(SOURCE_URL) }) { Text(stringResource(R.string.terms_source), color = TrattoTheme.colors.ink) }
+        TextButton(onClick = { links.openUri(LICENSE_URL) }) { Text(stringResource(R.string.terms_read_license), color = TrattoTheme.colors.ink) }
     }
 }
 
