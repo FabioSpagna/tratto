@@ -1,6 +1,6 @@
 # Tratto Individual Contributor License Agreement
 
-Thank you for contributing to Tratto ("the Project"), maintained by FabioSpagna ("the Maintainer"). This agreement
+Thank you for contributing to Tratto ("the Project"), maintained by Fabio Spagnuolo (GitHub: FabioSpagna, "the Maintainer"). This agreement
 makes clear what rights you give for your contributions, so the Project can be maintained, relicensed and
 distributed (also commercially) in the future. You keep the copyright of your contributions and may use them
 in any other way you like.

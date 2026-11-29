@@ -9,7 +9,7 @@ Sync: [docs/SYNC.md](docs/SYNC.md).
 
 ## License
 
-Copyright © 2026 FabioSpagna.
+Copyright © 2026 Fabio Spagnuolo.
 
 Tratto is free software: you can redistribute it and/or modify it under the terms of the
 [GNU General Public License version 3](LICENSE) as published by the Free Software Foundation.

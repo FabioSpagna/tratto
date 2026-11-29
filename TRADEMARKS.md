@@ -1,6 +1,6 @@
 # Name and logo
 
-The name **"Tratto"**, the Tratto logo and app icon (the cursive "t") are the Maintainer's (FabioSpagna) and are
+The name **"Tratto"**, the Tratto logo and app icon (the cursive "t") belong to Fabio Spagnuolo (GitHub: FabioSpagna) and are
 **not** licensed under the GPL-3.0 that covers the source code.
 
 You may:
