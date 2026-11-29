@@ -30,6 +30,11 @@ android {
         Properties().apply { file.inputStream().use { load(it) } }
     }
     signingConfigs {
+        // One debug key in the repo (private, debug only, standard passwords): a debug build from any computer or
+        // CI installs over the one on the tablet and keeps its data.
+        getByName("debug") {
+            storeFile = rootProject.file("signing/debug.keystore")
+        }
         if (keystore != null) {
             create("release") {
                 storeFile = rootProject.file(keystore.getProperty("storeFile"))
