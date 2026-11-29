@@ -1,0 +1,32 @@
+Tratto is a digital notebook for tablets with an active stylus. Pages that feel like paper, a pen that responds instantly, and handwriting that becomes searchable text – all on your tablet, with no account and no ads.
+
+✍️ WRITE LIKE ON PAPER
+• Low-latency ink with stylus pressure and tilt
+• Tools: fineliner, ballpoint, marker, highlighter, eraser, lasso
+• Curated color palette, free color picker and recent colors
+• Adjustable pressure curve, configurable pen buttons (e.g. double tap = eraser)
+• Continuously scrolling A4 pages, blank, lined or squared; white or black paper
+• Your resting palm leaves no marks; scroll and zoom with your fingers
+
+🔤 FROM HANDWRITING TO TEXT, OFFLINE
+• Convert a lasso selection, or keep auto-convert on, line by line
+• English and Italian; the recognition model downloads only after you confirm
+• A built-in dictionary picks the most sensible reading and learns the names you correct
+• Optional local AI that rereads the whole sentence: it runs on the tablet, isolated, with no internet
+• Natural gestures: scribble over a word to delete it, hold to select it, write over it to correct it
+
+🔎 FIND AND EXPORT
+• Search all notebooks, handwriting included, with highlights
+• Export to vector PDF or plain text and share with any app
+• Notebook covers show a preview of the first page
+
+🔒 YOUR DATA STAYS YOURS
+• Works offline: no account, no servers of ours, no ads or analytics
+• Backup and restore to a file you choose, with integrity check
+• Sync (beta) through a file in your own cloud or NAS (Google Drive, Synology…), in an open format: SVG + Markdown
+
+💻 OPEN SOURCE
+Tratto is free software under the GPL-3.0 license: the code is on GitHub and contributions are welcome.
+Works on any Android 12+ tablet with an active stylus (Samsung S Pen, Lenovo Tab Pen, Xiaomi, OnePlus…), including multi-window and Samsung DeX.
+
+Beta app: report problems and ideas on GitHub.

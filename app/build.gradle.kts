@@ -12,8 +12,9 @@ android {
 
     defaultConfig {
         applicationId = "it.tratto.notes"
-        versionCode = 2
-        versionName = "0.5.0"
+        // The release workflow passes -PversionCode/-PversionName (from the run number and the tag).
+        versionCode = providers.gradleProperty("versionCode").orNull?.toInt() ?: 2
+        versionName = providers.gradleProperty("versionName").orNull ?: "0.5.0"
     }
 
     buildFeatures {
