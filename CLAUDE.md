@@ -107,7 +107,7 @@ never touch the same files; every phase goes through qa-reviewer before the user
 | 3 | Handwriting recognition (lasso convert, auto-convert mode, system spell checker, text boxes, indexing) | ✅ done |
 | 4 | Search and export (FTS + typed text, highlight, vector PDF, text, share) | ✅ done |
 | 5 | Polish (pen buttons, pressure curve, paper white/black, languages, backup/restore, onboarding, color picker, library previews, gestures) | ✅ done |
-| 6 | Sync: SAF folder (Drive, OneDrive, Dropbox, Synology Drive) + WebDAV — starts with a provider spike | ⬜ |
+| 6 | Sync: open format, one sync file (Drive, Synology Drive…) + Synology/WebDAV; Play Store release setup | ✅ done (sync beta) |
 | 7 | Voice notes with local Whisper transcription, search in transcripts | ⬜ |
 
 Next steps and nicer features: **`docs/ROADMAP.md`**.
@@ -149,3 +149,5 @@ Next steps and nicer features: **`docs/ROADMAP.md`**.
 | 2026-11-29 | Main sync destination = one zip picked like the backup file (Drive, DS file, Synology Drive…), written once per sync after checking it was not replaced; Synology DSM API and WebDAV kept as secondary | DS file / Synology Drive offer files but not folders in the system picker; Google sign-in needs a Cloud Console registration (dropped) |
 | 2026-11-29 | Shared debug key outside the repo (`signing/debug.keystore`, git-ignored; CI gets it from the `DEBUG_KEYSTORE_BASE64` secret); history rewritten without it, commits with the GitHub noreply address | Builds from any source update the installed app without data loss; repository ready to be opened |
 | 2026-11-27 | Notebook "last edit" computed in the list query (max updated_at of pages, strokes, text boxes), not written on the notebook row | Writing must not look like a notebook metadata change to sync |
+| 2026-11-29 | Play: personal account, non-trader; upload key `signing/upload.jks` + `keystore.properties` (git-ignored, also GitHub environment `play`), Play App Signing; tag `v*` → GitHub release with APK + internal track (once `PLAY_SERVICE_ACCOUNT_JSON` is set); CI versionCode = 100 + run number | Releases from the command line/CI; first Play upload manual (versionCode 1) |
+| 2026-11-29 | Store listing in `fastlane/metadata/android`, release notes in `fastlane/whatsnew`, graphics from `docs/store/render_graphics.py`, privacy policy `PRIVACY.md` | One source for Play texts, reviewable in git |
