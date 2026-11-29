@@ -13,7 +13,6 @@ dependencies {
     implementation(project(":core:data"))
     implementation(project(":core:ai"))
     implementation(project(":core:sync"))
-    implementation(libs.play.services.auth)
 
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)

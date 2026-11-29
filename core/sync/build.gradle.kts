@@ -15,8 +15,6 @@ dependencies {
     implementation(project(":core:notebook-format"))
     implementation(project(":core:data"))
     implementation(libs.okhttp)
-    implementation(libs.play.services.auth)
-    implementation(libs.kotlinx.coroutines.play.services)
     implementation(libs.androidx.lifecycle.process)
 
     testImplementation(libs.junit)

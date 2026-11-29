@@ -1,6 +1,10 @@
 package it.tratto.notes.core.sync
 
 import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
 import android.util.Log
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
@@ -53,7 +57,6 @@ class SyncManager @Inject internal constructor(
     @ApplicationContext private val context: Context,
     @ApplicationScope private val scope: CoroutineScope,
     private val library: Library,
-    private val googleAuth: GoogleDriveAuth,
 ) {
     private val destinations = SyncDestinationStore(context)
     private val bases = FileBaseStore(File(context.noBackupFilesDir, "sync-base"))
@@ -86,18 +89,54 @@ class SyncManager @Inject internal constructor(
         })
     }
 
-    /** Google authorized Drive access ([result] from [GoogleDriveAuth]): finds the account, tries the folder, connects. */
-    fun connectGoogleDrive(result: com.google.android.gms.auth.api.identity.AuthorizationResult) {
-        val first = result.accessToken ?: return _status.update { it.copy(error = SyncError.ACCESS_DENIED) }
+    /**
+     * The sync file picked with the system picker like a backup file (in Google Drive, DS file, Synology Drive…):
+     * keeps the permission across restarts, checks that it can be read, connects and syncs. Named after the app
+     * that holds the file.
+     */
+    fun connectFile(file: Uri) {
         scope.launch {
-            val account = withContext(Dispatchers.IO) { runCatching { GoogleDriveTransport({ first }).accountEmail() } }
-                .getOrElse { e ->
-                    Log.w(TAG, "Drive account not read", e)
-                    return@launch _status.update { it.copy(error = errorOf(e) ?: SyncError.OTHER) }
+            mutex.withLock {
+                _status.update { it.copy(running = true, error = null, failedTrial = emptyList()) }
+                val ready = withContext(Dispatchers.IO) {
+                    runCatching {
+                        context.contentResolver.takePersistableUriPermission(file, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+                        archiveOf(file) // reads it: an unreadable or foreign file is refused here
+                        destinations.save(SyncDestination.File(file.toString(), appLabelOf(file)))
+                        bases.clear()
+                    }
                 }
-            connect(SyncDestination.GoogleDrive(account), password = null) { GoogleDriveTransport({ googleAuth.token(account) }) }
+                ready.exceptionOrNull()?.let { e ->
+                    Log.w(TAG, "sync file refused", e)
+                    return@launch _status.update { it.copy(running = false, error = if (e is SecurityException) SyncError.FOLDER_UNSUITABLE else errorOf(e) ?: SyncError.OTHER) }
+                }
+                _status.update { it.copy(destination = destinations.load(), running = false, lastSyncMillis = 0L, lastReport = null) }
+            }
+            syncNow()
         }
     }
+
+    private fun archiveOf(file: Uri): ArchiveTransport {
+        val resolver = context.contentResolver
+        return ArchiveTransport(
+            readFile = { resolver.openInputStream(file)?.use { it.readBytes() } ?: throw TransportException("sync file not readable") },
+            writeFile = { bytes ->
+                (runCatching { resolver.openOutputStream(file, "wt") }.getOrNull() ?: resolver.openOutputStream(file, "w"))
+                    ?.use { it.write(bytes) } ?: throw TransportException("sync file not writable")
+            },
+        )
+    }
+
+    private fun appLabelOf(tree: Uri): String = runCatching {
+        val pm = context.packageManager
+        val authority = tree.authority.orEmpty()
+        val provider = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            pm.resolveContentProvider(authority, PackageManager.ComponentInfoFlags.of(0))
+        } else {
+            @Suppress("DEPRECATION") pm.resolveContentProvider(authority, 0)
+        }
+        provider!!.applicationInfo.loadLabel(pm).toString()
+    }.getOrDefault(tree.authority.orEmpty())
 
     /**
      * Signs in to a Synology NAS (with [code] when it asked for the two-step code, trusting [certificate] when the
@@ -123,12 +162,6 @@ class SyncManager @Inject internal constructor(
             }
             connect(destination, password, afterSave = { token?.let(destinations::setDeviceToken) }) { transport }
         }
-    }
-
-    /** Google sign-in could not start or was refused (logged; shown as an access problem). */
-    fun googleSignInFailed(e: Throwable?) {
-        Log.w(TAG, "Google sign-in failed", e)
-        _status.update { it.copy(running = false, error = SyncError.ACCESS_DENIED) }
     }
 
     fun connectWebDav(url: String, user: String, password: String) {
@@ -177,11 +210,12 @@ class SyncManager @Inject internal constructor(
         scope.launch {
             if (!mutex.tryLock()) return@launch // one at a time: a sync is already running
             try {
-                val transport = transport() ?: return@launch
+                val destination = destinations.load() ?: return@launch
                 _status.update { it.copy(running = true, error = null) }
                 val result = withContext(Dispatchers.IO) {
                     runCatching {
-                        FolderSync(library, transport, bases).sync()
+                        if (destination is SyncDestination.File) syncFile(Uri.parse(destination.uri))
+                        else FolderSync(library, transport(destination) ?: throw SecurityException("no password"), bases).sync()
                     }
                 }
                 result.onSuccess { report ->
@@ -199,13 +233,33 @@ class SyncManager @Inject internal constructor(
         }
     }
 
-    private fun transport(): SyncTransport? = when (val d = destinations.load()) {
+    /** Syncs with the zip; when another device wrote it meanwhile, starts again from its version (a few times). */
+    private suspend fun syncFile(file: Uri): FolderSyncReport {
+        repeat(ATTEMPTS - 1) {
+            try {
+                return syncFileOnce(file)
+            } catch (_: ArchiveChanged) {
+                Log.i(TAG, "sync file changed meanwhile, again")
+            }
+        }
+        return syncFileOnce(file)
+    }
+
+    private suspend fun syncFileOnce(file: Uri): FolderSyncReport {
+        val archive = archiveOf(file)
+        val staged = StagedBaseStore(bases)
+        val report = FolderSync(library, archive, staged).sync()
+        archive.commit()
+        staged.apply()
+        return report
+    }
+
+    private fun transport(d: SyncDestination): SyncTransport? = when (d) {
         is SyncDestination.WebDav -> destinations.password()?.let { WebDavTransport(d.url, d.user, it) }
-        is SyncDestination.GoogleDrive -> GoogleDriveTransport({ googleAuth.token(d.account) })
+        is SyncDestination.File -> archiveOf(Uri.parse(d.uri))
         is SyncDestination.Synology -> destinations.password()?.let { password ->
             SynologyTransport(d.address, d.user, password, d.folder, destinations.deviceToken(), d.certificate) { destinations.setDeviceToken(it) }
         }
-        null -> null
     }
 
     /** The trial reports failures as text: recognize the ones the user can fix. */
@@ -220,7 +274,6 @@ class SyncManager @Inject internal constructor(
 
     private fun errorOf(e: Throwable?): SyncError? = when {
         e == null -> null
-        e is AuthorizationNeeded || e.cause is AuthorizationNeeded -> SyncError.ACCESS_LOST
         e is SynologyCodeNeeded || e.cause is SynologyCodeNeeded -> SyncError.ACCESS_LOST
         e is UntrustedCertificate || e.cause is UntrustedCertificate -> SyncError.CERTIFICATE
         e is javax.net.ssl.SSLException || e.cause is javax.net.ssl.SSLException -> SyncError.CERTIFICATE
@@ -235,5 +288,6 @@ class SyncManager @Inject internal constructor(
         const val TAG = "TrattoSync"
         const val PERIOD_MILLIS = 15 * 60 * 1000L
         const val DEFAULT_SYNOLOGY_FOLDER = "/home/Tratto"
+        const val ATTEMPTS = 3
     }
 }

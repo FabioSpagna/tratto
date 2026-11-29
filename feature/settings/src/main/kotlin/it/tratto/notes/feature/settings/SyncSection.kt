@@ -1,9 +1,8 @@
 package it.tratto.notes.feature.settings
 
-import android.app.PendingIntent
+import android.net.Uri
 import android.text.format.DateUtils
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
@@ -44,8 +43,7 @@ import it.tratto.notes.core.sync.SyncStatus
 /** What the sync section can ask for. */
 internal interface SyncActions {
     fun connectSynology(address: String, user: String, password: String, folder: String, code: String?, certificate: String?)
-    fun startGoogleDrive()
-    fun googleDriveResult(data: android.content.Intent?)
+    fun connectFile(file: Uri)
     fun connectWebDav(url: String, user: String, password: String)
     fun syncNow()
     fun disconnect()
@@ -53,21 +51,20 @@ internal interface SyncActions {
 
 private enum class Setup { NONE, SYNOLOGY, WEBDAV }
 
+private const val MIME_ZIP = "application/zip"
+private const val SYNC_FILE_NAME = "Tratto-sync.zip"
+
 /**
- * Sync (docs/SYNC.md): the notebooks live as open files (SVG + Markdown) in a folder of your Synology NAS, your
- * Google Drive or another WebDAV server. When connected: where to, when last, "Sync now" and "Disconnect".
+ * Sync (docs/SYNC.md): the notebooks live as open files (SVG + Markdown) in one sync file picked like a backup
+ * (Google Drive, DS file, Synology Drive…), or in a folder of a Synology NAS or another WebDAV server. When connected: where to, when last, "Sync now" and "Disconnect".
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun SyncSection(status: SyncStatus, googleScreen: PendingIntent?, actions: SyncActions) {
+internal fun SyncSection(status: SyncStatus, actions: SyncActions) {
     val colors = TrattoTheme.colors
     var setup by rememberSaveable { mutableStateOf(Setup.NONE) }
-    val google = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
-        actions.googleDriveResult(result.data)
-    }
-    LaunchedEffect(googleScreen) {
-        googleScreen?.let { google.launch(IntentSenderRequest.Builder(it.intentSender).build()) }
-    }
+    val createFile = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(MIME_ZIP)) { it?.let(actions::connectFile) }
+    val openFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let(actions::connectFile) }
     // The dialog stays while the NAS asks for the code or about its certificate, and closes once connected.
     LaunchedEffect(status.destination) { if (status.destination != null) setup = Setup.NONE }
     when (setup) {
@@ -81,14 +78,18 @@ internal fun SyncSection(status: SyncStatus, googleScreen: PendingIntent?, actio
         if (destination == null) {
             Text(stringResource(R.string.sync_hint), style = MaterialTheme.typography.bodySmall, color = colors.inkMuted)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                InkButton(R.string.sync_synology, enabled = !status.running) { setup = Setup.SYNOLOGY }
-                InkButton(R.string.sync_google_drive, enabled = !status.running, onClick = actions::startGoogleDrive)
-                InkButton(R.string.sync_other_server, enabled = !status.running) { setup = Setup.WEBDAV }
+                InkButton(R.string.sync_file_create, enabled = !status.running) { createFile.launch(SYNC_FILE_NAME) }
+                InkButton(R.string.sync_file_open, enabled = !status.running) { openFile.launch(arrayOf(MIME_ZIP, "application/octet-stream")) }
+            }
+            Text(stringResource(R.string.sync_file_hint), style = MaterialTheme.typography.bodySmall, color = colors.inkMuted)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick = { setup = Setup.SYNOLOGY }, enabled = !status.running) { Text(stringResource(R.string.sync_synology), color = colors.inkMuted) }
+                TextButton(onClick = { setup = Setup.WEBDAV }, enabled = !status.running) { Text(stringResource(R.string.sync_other_server), color = colors.inkMuted) }
             }
         } else {
             val name = when (destination) {
                 is SyncDestination.Synology -> stringResource(R.string.sync_synology_at, destination.label)
-                is SyncDestination.GoogleDrive -> stringResource(R.string.sync_google_drive_account, destination.account)
+                is SyncDestination.File -> destination.label
                 is SyncDestination.WebDav -> destination.label
             }
             Text(stringResource(R.string.sync_connected, name), style = MaterialTheme.typography.titleSmall)

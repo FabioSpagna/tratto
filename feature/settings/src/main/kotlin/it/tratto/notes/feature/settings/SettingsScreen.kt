@@ -50,9 +50,6 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import it.tratto.notes.core.data.AppSettings
 import it.tratto.notes.core.data.BackupManager
 import it.tratto.notes.core.sync.SyncManager
-import it.tratto.notes.core.sync.DriveAuthorization
-import it.tratto.notes.core.sync.GoogleDriveAuth
-import android.app.PendingIntent
 import android.net.Uri
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -76,31 +73,10 @@ class SettingsViewModel @Inject constructor(
     val localAi: LocalAi,
     private val backups: BackupManager,
     private val sync: SyncManager,
-    private val googleAuth: GoogleDriveAuth,
 ) : ViewModel(), SyncActions {
     val syncStatus = sync.status
 
-    /** The screen Google must show to sign in, while it is pending. */
-    private val _googleScreen = MutableStateFlow<PendingIntent?>(null)
-    val googleScreen: StateFlow<PendingIntent?> = _googleScreen.asStateFlow()
-
-    override fun startGoogleDrive() {
-        viewModelScope.launch {
-            runCatching { googleAuth.start() }
-                .onSuccess { auth ->
-                    when (auth) {
-                        is DriveAuthorization.Granted -> sync.connectGoogleDrive(auth.result)
-                        is DriveAuthorization.NeedsUser -> _googleScreen.value = auth.intent
-                    }
-                }
-                .onFailure(sync::googleSignInFailed)
-        }
-    }
-
-    override fun googleDriveResult(data: android.content.Intent?) {
-        _googleScreen.value = null
-        runCatching { googleAuth.resultOf(data) }.onSuccess(sync::connectGoogleDrive).onFailure(sync::googleSignInFailed)
-    }
+    override fun connectFile(file: Uri) = sync.connectFile(file)
 
     override fun connectSynology(address: String, user: String, password: String, folder: String, code: String?, certificate: String?) =
         sync.connectSynology(address, user, password, folder, code, certificate)
@@ -205,8 +181,7 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = hiltViewMo
             AppLanguageSection()
             SectionTitle(R.string.sync_title)
             val syncStatus by viewModel.syncStatus.collectAsStateWithLifecycle()
-            val googleScreen by viewModel.googleScreen.collectAsStateWithLifecycle()
-            SyncSection(syncStatus, googleScreen, viewModel)
+            SyncSection(syncStatus, viewModel)
             SectionTitle(R.string.backup_title)
             val backupStatus by viewModel.backup.collectAsStateWithLifecycle()
             BackupSection(backupStatus, viewModel::backupTo, viewModel::restoreFrom, viewModel::dismissBackupStatus)

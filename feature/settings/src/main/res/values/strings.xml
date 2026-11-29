@@ -132,7 +132,8 @@
     <string name="sync_error_unreachable">The server cannot be reached at that address. Check the address and port (Synology WebDAV over HTTPS: 5006) and that the tablet is on a network that reaches the NAS.</string>
     <string name="sync_error_certificate">The server\'s security certificate is not trusted. On Synology: Control Panel › Security › Certificate, add a free Let\'s Encrypt certificate (e.g. for your yourname.synology.me address) and use that address.</string>
     <string name="sync_webdav_https_only">Only https:// addresses: with http:// the password would travel in clear.</string>
-    <string name="sync_google_drive">Google Drive</string>
-    <string name="sync_google_drive_account">Google Drive (%1$s)</string>
+    <string name="sync_file_create">Create sync file…</string>
+    <string name="sync_file_open">Use existing sync file…</string>
+    <string name="sync_file_hint">Like a backup: choose Google Drive, DS file, Synology Drive or another app in the window that opens. On the first device create the file, on the others pick the same file. Inside the file (a zip) every notebook is a folder of SVG and Markdown, readable on any computer.</string>
     <string name="sync_error_not_webdav">This address is not a WebDAV folder (the server answered \"method not allowed\"). On Synology use port 5006 with the \"WebDAV Server\" package enabled, not 5001 (DSM) nor QuickConnect. An account with two-step verification cannot use WebDAV: create a user just for Tratto, with access only to its folder.</string>
 </resources>

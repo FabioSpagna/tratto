@@ -21,8 +21,11 @@ sealed interface SyncDestination {
         val label: String get() = address.substringAfter("://").substringBefore('/').substringBefore(':')
     }
 
-    /** Google Drive through its API, signed in as [account] (a "Tratto" folder in My Drive). */
-    data class GoogleDrive(val account: String) : SyncDestination
+    /**
+     * One sync file (zip of the notebook folders) picked like a backup file in a cloud app (Google Drive, DS file,
+     * Synology Drive…; the app is already signed in, Tratto needs no account of its own); [label] names the app.
+     */
+    data class File(val uri: String, val label: String) : SyncDestination
 
     /** A WebDAV folder; the password is kept encrypted by [SyncDestinationStore]. */
     data class WebDav(val url: String, val user: String) : SyncDestination {
@@ -36,7 +39,7 @@ internal class SyncDestinationStore(context: Context) {
 
     fun load(): SyncDestination? = when (prefs.getString(KEY_KIND, null)) {
         KIND_WEBDAV -> SyncDestination.WebDav(prefs.getString(KEY_URL, "").orEmpty(), prefs.getString(KEY_USER, "").orEmpty())
-        KIND_GDRIVE -> SyncDestination.GoogleDrive(prefs.getString(KEY_ACCOUNT, "").orEmpty())
+        KIND_FILE -> SyncDestination.File(prefs.getString(KEY_URI, "").orEmpty(), prefs.getString(KEY_LABEL, "").orEmpty())
         KIND_SYNOLOGY -> SyncDestination.Synology(
             prefs.getString(KEY_URL, "").orEmpty(), prefs.getString(KEY_USER, "").orEmpty(),
             prefs.getString(KEY_FOLDER, "").orEmpty(), prefs.getString(KEY_CERTIFICATE, null),
@@ -62,9 +65,10 @@ internal class SyncDestinationStore(context: Context) {
                 destination.certificate?.let { putString(KEY_CERTIFICATE, it) }
                 password?.let { putString(KEY_PASSWORD, encrypt(it)) }
             }
-            is SyncDestination.GoogleDrive -> {
-                putString(KEY_KIND, KIND_GDRIVE)
-                putString(KEY_ACCOUNT, destination.account)
+            is SyncDestination.File -> {
+                putString(KEY_KIND, KIND_FILE)
+                putString(KEY_URI, destination.uri)
+                putString(KEY_LABEL, destination.label)
             }
             is SyncDestination.WebDav -> {
                 putString(KEY_KIND, KIND_WEBDAV)
@@ -116,12 +120,13 @@ internal class SyncDestinationStore(context: Context) {
         const val KEY_PASSWORD = "password"
         const val KEY_LAST_SYNC = "last_sync"
         const val KIND_WEBDAV = "webdav"
-        const val KIND_GDRIVE = "google_drive"
+        const val KIND_FILE = "file"
+        const val KEY_URI = "file_uri"
+        const val KEY_LABEL = "label"
         const val KIND_SYNOLOGY = "synology"
         const val KEY_FOLDER = "folder"
         const val KEY_CERTIFICATE = "certificate"
         const val KEY_DEVICE_TOKEN = "device_token"
-        const val KEY_ACCOUNT = "account"
         const val KEYSTORE = "AndroidKeyStore"
         const val KEY_ALIAS = "tratto_sync"
         const val TRANSFORMATION = "AES/GCM/NoPadding"
