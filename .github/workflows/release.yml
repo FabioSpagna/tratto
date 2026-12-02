@@ -1,13 +1,18 @@
 name: Release to Google Play
 
-# Push a tag like v0.6.0: builds the signed App Bundle and APK, publishes a GitHub release with the APK and,
-# once the Play service account secret exists, uploads the bundle to the internal testing track.
-# Promote it to closed/open testing or production from the Play Console.
+# Push a tag like v0.6.0, or run it from the Actions tab with a version (e.g. 0.6.0): builds the signed App Bundle
+# and APK, publishes a GitHub release with the APK (creating the tag when run from the Actions tab; an existing
+# release only gets the APK replaced) and, once the Play service account secret exists, uploads the bundle to the
+# chosen track (internal by default). Promote it to closed/open testing or production from the Play Console.
 on:
   push:
     tags: ["v*"]
   workflow_dispatch:
     inputs:
+      version:
+        description: Version to release, e.g. 0.6.0 (creates tag v0.6.0). Empty = test build, no release
+        required: false
+        type: string
       track:
         description: Play track
         default: internal
@@ -44,9 +49,20 @@ jobs:
             "$PASSWORD" "$PASSWORD" > keystore.properties
       - name: Version
         id: version
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
         run: |
-          name="${GITHUB_REF_NAME#v}"
-          [[ "$GITHUB_REF_TYPE" == tag ]] || name="0.0.0-${GITHUB_SHA::7}"
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            name="${GITHUB_REF_NAME#v}"
+          elif [[ -n "$INPUT_VERSION" ]]; then
+            name="${INPUT_VERSION#v}"
+            [[ "$name" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Version must look like 0.6.0"; exit 1; }
+          else
+            name="0.0.0-${GITHUB_SHA::7}"
+          fi
+          release=false
+          [[ "$name" =~ ^[0-9]+\.[0-9]+\.[0-9]+ && "$name" != 0.0.0-* ]] && release=true
+          echo "release=$release" >> "$GITHUB_OUTPUT"
           echo "name=$name" >> "$GITHUB_OUTPUT"
           echo "code=$((100 + GITHUB_RUN_NUMBER))" >> "$GITHUB_OUTPUT"
       - name: Build App Bundle and APK
@@ -58,14 +74,20 @@ jobs:
           name: tratto-release-aab
           path: app/build/outputs/bundle/release/app-release.aab
       - name: GitHub release
-        if: github.ref_type == 'tag'
+        if: steps.version.outputs.release == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.version.outputs.name }}
         run: |
-          cp app/build/outputs/apk/release/app-release.apk "tratto-$VERSION.apk"
-          prerelease=$([[ "$VERSION" == 0.* ]] && echo --prerelease || true)
-          gh release create "$GITHUB_REF_NAME" "tratto-$VERSION.apk" --title "Tratto $VERSION" --notes-file fastlane/whatsnew/whatsnew-en-US $prerelease
+          apk="tratto-$VERSION.apk"
+          cp app/build/outputs/apk/release/app-release.apk "$apk"
+          if gh release view "v$VERSION" > /dev/null 2>&1; then
+            gh release upload "v$VERSION" "$apk" --clobber
+          else
+            prerelease=$([[ "$VERSION" == 0.* ]] && echo --prerelease || true)
+            gh release create "v$VERSION" "$apk" --target "$GITHUB_SHA" --title "Tratto $VERSION" \
+              --notes-file fastlane/whatsnew/whatsnew-en-US $prerelease
+          fi
       - name: Upload to Google Play
         if: env.HAS_PLAY_ACCOUNT == 'true'
         uses: r0adkll/upload-google-play@e738b9dd8f2476ea806d921b64aacd24f34515a5 # v1.1.5, pinned: it receives the Play key
