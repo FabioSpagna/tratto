@@ -23,7 +23,7 @@ Tratto is a digital notebook for tablets with an active stylus. Pages that feel 
 • Notebook covers show a preview of the first page
 
 🔒 YOUR DATA STAYS YOURS
-• Works offline: no account, no servers of ours, no ads or analytics
+• Works offline: no account, no servers of ours, no ads, no analytics or tracking tools (only Google ML Kit's technical diagnostics, never your notes)
 • Backup and restore to a file you choose, with integrity check
 • Sync (beta) through a file in your own cloud or NAS (Google Drive, Synology…), in an open format: SVG + Markdown
 
