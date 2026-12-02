@@ -81,6 +81,7 @@ fun EditorScreen(
             currentBackground = state.document.pages.getOrNull(visiblePage)?.background,
             actions = pageActions,
             modelLabel = modelStatusLabel(state.modelState, state.recognitionLanguage),
+            modelNeedsAction = state.modelState == ModelState.Absent,
             autoConvert = state.autoConvert,
             onToggleAutoConvert = { viewModel.setAutoConvert(!state.autoConvert) },
             onModelClick = {

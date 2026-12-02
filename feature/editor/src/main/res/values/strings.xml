@@ -49,7 +49,7 @@
     <string name="selection_delete">Delete</string>
     <string name="selection_cancel">Cancel</string>
     <string name="model_downloading">Downloading…</string>
-    <string name="model_absent">Recognition off</string>
+    <string name="model_absent">Turn on recognition</string>
     <string name="model_failed">Recognition unavailable</string>
     <string name="model_download_title">Download handwriting model?</string>
     <string name="model_download_message">To recognize handwriting in %1$s, Tratto needs to download a language model (about 20 MB) from Google. After that, recognition works offline.</string>
