@@ -2,6 +2,7 @@ package it.tratto.notes.feature.editor
 
 import it.tratto.notes.core.recognition.ModelState
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -48,6 +49,20 @@ class RecognitionFlowTest {
         vm.confirmModelDownload()
         assertEquals(1, recognizer.downloads)
         assertEquals(1, vm.state.value.document.textBoxesOf(page).size)
+    }
+
+    @Test
+    fun autoConvertWithoutModel_offersDownloadOnFirstStrokeOnly() {
+        recognizer.modelState.value = ModelState.Absent
+        vm.setAutoConvert(true)
+        vm.dismissModelDownload()
+
+        vm.addStroke(line(page, 10f, 100f, 50f))
+        assertTrue(vm.state.value.askModelDownload)
+
+        vm.dismissModelDownload()
+        vm.addStroke(line(page, 10f, 100f, 80f))
+        assertFalse(vm.state.value.askModelDownload) // declined: not asked again while writing
     }
 
     @Test

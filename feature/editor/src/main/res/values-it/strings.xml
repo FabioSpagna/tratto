@@ -49,7 +49,7 @@
     <string name="selection_delete">Elimina</string>
     <string name="selection_cancel">Annulla</string>
     <string name="model_downloading">Download…</string>
-    <string name="model_absent">Riconoscimento spento</string>
+    <string name="model_absent">Attiva riconoscimento</string>
     <string name="model_failed">Riconoscimento non disponibile</string>
     <string name="model_download_title">Scaricare il modello di scrittura?</string>
     <string name="model_download_message">Per riconoscere la scrittura in %1$s, Tratto deve scaricare da Google un modello della lingua (circa 20 MB). Dopo funziona anche senza rete.</string>

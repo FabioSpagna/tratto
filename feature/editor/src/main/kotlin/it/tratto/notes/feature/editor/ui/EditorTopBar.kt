@@ -62,6 +62,8 @@ internal fun EditorTopBar(
     currentBackground: PageBackground?,
     actions: PageActions,
     modelLabel: String,
+    /** The model is missing: the label is an action (download), shown in full ink instead of muted. */
+    modelNeedsAction: Boolean,
     autoConvert: Boolean,
     onToggleAutoConvert: () -> Unit,
     onModelClick: () -> Unit,
@@ -94,7 +96,11 @@ internal fun EditorTopBar(
         tools()
         Spacer(Modifier.width(8.dp))
         TextButton(onClick = onModelClick) {
-            Text(modelLabel, style = MaterialTheme.typography.labelMedium, color = colors.inkMuted)
+            Text(
+                modelLabel,
+                style = MaterialTheme.typography.labelMedium,
+                color = if (modelNeedsAction) colors.ink else colors.inkMuted,
+            )
         }
         Text(
             text = stringResource(R.string.editor_page_indicator, pageNumber, pageCount),

@@ -192,7 +192,8 @@ class EditorViewModel @AssistedInject constructor(
     private var correctionJob: Job? = null
     /** The fixed end of a selection while one of its handles is dragged. */
     private var dragAnchor: Int? = null
-    private var wordCache: Pair<List<Stroke>, List<Pair<Int, List<Stroke>>>>? = null
+    private var modelOffered = false
+    private var wordCache:Pair<List<Stroke>, List<Pair<Int, List<Stroke>>>>? = null
 
     private val _state = MutableStateFlow(EditorUiState())
     val state: StateFlow<EditorUiState> = _state.asStateFlow()
@@ -450,6 +451,13 @@ class EditorViewModel @AssistedInject constructor(
 
     // --- Automatic conversion (handwriting → text a moment after the pen stops) ---
 
+    /** Writing with auto-convert on but no model (e.g. a fresh install): offer the download, once per editor visit. */
+    private fun offerModelOnce() {
+        if (modelOffered || _state.value.modelState != ModelState.Absent) return
+        modelOffered = true
+        _state.update { it.copy(askModelDownload = true) }
+    }
+
     fun setAutoConvert(enabled: Boolean) {
         settings.setAutoConvert(enabled)
         if (enabled && _state.value.modelState != ModelState.Ready) _state.update { it.copy(askModelDownload = true) }
@@ -460,7 +468,10 @@ class EditorViewModel @AssistedInject constructor(
      * on to another line (or page), or after a pause longer than a thinking break.
      */
     private fun scheduleAutoConvert(stroke: Stroke) {
-        if (_state.value.modelState != ModelState.Ready) return
+        if (_state.value.modelState != ModelState.Ready) {
+            offerModelOnce()
+            return
+        }
         if (startsAnotherLine(stroke)) {
             Log.d(TAG, "auto: stroke starts another line -> convert pending (${autoPending.size} strokes)")
             flushAutoConvert()
