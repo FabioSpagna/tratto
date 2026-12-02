@@ -5,6 +5,7 @@ plugins {
 
 android {
     namespace = "it.tratto.notes.core.recognition"
+    defaultConfig.consumerProguardFiles("consumer-rules.pro")
 }
 
 dependencies {
