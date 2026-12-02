@@ -23,7 +23,7 @@ Tratto è un quaderno digitale per tablet con pennino attivo. Pagine che sembran
 • Copertine con l'anteprima della prima pagina
 
 🔒 I TUOI DATI RESTANO TUOI
-• Funziona offline: niente account, niente server nostri, niente pubblicità né analisi
+• Funziona offline: niente account, niente server nostri, niente pubblicità né strumenti di analisi o tracciamento (solo la diagnostica tecnica di Google ML Kit, senza i tuoi appunti)
 • Backup e ripristino in un file che scegli tu, con verifica di integrità
 • Sincronizzazione (beta) tramite un file nel tuo cloud o NAS (Google Drive, Synology…), in formato aperto: SVG + Markdown
 

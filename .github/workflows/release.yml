@@ -18,6 +18,11 @@ on:
         default: internal
         type: choice
         options: [internal, alpha, beta, production]
+      status:
+        description: Play release status (draft = finish the rollout in the Play Console; required while the app is unpublished)
+        default: draft
+        type: choice
+        options: [draft, completed]
 
 permissions:
   contents: write
@@ -95,6 +100,6 @@ jobs:
           serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
           packageName: it.tratto.notes
           releaseFiles: app/build/outputs/bundle/release/app-release.aab
-          track: ${{ inputs.track || 'internal' }}
-          status: completed
+          tracks: ${{ inputs.track || 'internal' }}
+          status: ${{ inputs.status || 'draft' }}
           whatsNewDirectory: fastlane/whatsnew
