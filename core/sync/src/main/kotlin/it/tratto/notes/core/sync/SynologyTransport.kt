@@ -3,6 +3,7 @@ package it.tratto.notes.core.sync
 import android.annotation.SuppressLint
 import java.io.IOException
 import java.security.MessageDigest
+import java.security.cert.CertificateException
 import java.security.cert.X509Certificate
 import java.util.concurrent.TimeUnit
 import javax.net.ssl.SSLContext
@@ -171,23 +172,30 @@ class SynologyTransport(
     }
 
     /**
-     * The server's certificate fingerprint when Android does not trust it, so the user can decide (only an
-     * anonymous request is sent with this check off, to read the certificate).
+     * The server's certificate fingerprint when Android does not trust it, so the user can decide. The trust
+     * manager below only records the certificate and then rejects it, so the handshake always fails and no
+     * request is ever sent over this connection (Google Play rejects trust managers that accept everything).
      */
-    @SuppressLint("CustomX509TrustManager", "TrustAllX509TrustManager") // reads the certificate only, sends no secret
-    private fun certificateProblem(): IOException? = runCatching {
+    @SuppressLint("CustomX509TrustManager") // records the certificate, then always rejects it
+    private fun certificateProblem(): IOException? {
         val chain = arrayOfNulls<X509Certificate>(1)
-        val grab = object : X509TrustManager {
-            override fun checkClientTrusted(c: Array<out X509Certificate>, a: String) = Unit
-            override fun checkServerTrusted(c: Array<out X509Certificate>, a: String) { chain[0] = c.first() }
+        val record = object : X509TrustManager {
+            override fun checkClientTrusted(c: Array<out X509Certificate>, a: String) =
+                throw CertificateException("client certificates are not accepted")
+            override fun checkServerTrusted(c: Array<out X509Certificate>, a: String) {
+                chain[0] = c.firstOrNull()
+                throw CertificateException("certificate recorded for the user to review")
+            }
             override fun getAcceptedIssuers() = emptyArray<X509Certificate>()
         }
-        val ssl = SSLContext.getInstance("TLS").apply { init(null, arrayOf(grab), null) }
-        OkHttpClient.Builder().sslSocketFactory(ssl.socketFactory, grab).hostnameVerifier { _, _ -> true }
-            .connectTimeout(10, TimeUnit.SECONDS).build()
-            .newCall(Request.Builder().url(api("query.cgi")).head().build()).execute().close()
-        chain[0]?.let { UntrustedCertificate(fingerprint(it)) }
-    }.getOrNull()
+        runCatching {
+            val ssl = SSLContext.getInstance("TLS").apply { init(null, arrayOf(record), null) }
+            OkHttpClient.Builder().sslSocketFactory(ssl.socketFactory, record)
+                .connectTimeout(10, TimeUnit.SECONDS).build()
+                .newCall(Request.Builder().url(api("query.cgi")).head().build()).execute().close()
+        }
+        return chain[0]?.let { UntrustedCertificate(fingerprint(it)) }
+    }
 
     private fun api(script: String): HttpUrl = base.newBuilder().addPathSegment("webapi").addPathSegment(script).build()
 

@@ -20,7 +20,7 @@ standard Android APIs only, including multi-window and Samsung DeX. Languages: E
 | 🔎 **Find and export** | Full-text search across notebooks including handwriting · vector PDF and plain-text export · share |
 | 🔒 **Your data** | Offline-first, no analytics · verified backup/restore to a file you choose · sync (beta) through your own cloud or NAS in an open format (SVG + Markdown) |
 
-Privacy: [PRIVACY.md](PRIVACY.md).
+Privacy: [PRIVACY.md](PRIVACY.md) · published policy for all Spagnasoft apps: <https://www.spagnasoft.net/?page_id=745>.
 
 ## Install
 
